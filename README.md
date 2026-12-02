@@ -14,22 +14,22 @@ Proyek ini berisi firmware **ESP32-S3** (Arduino IDE, tanpa library eksternal ta
 - `docs/WIRING.md` & `docs/wiring-diagram.svg` — Panduan & gambar diagram wiring lengkap
 - `sim-server.js` — Server simulator lokal (Node.js) untuk mencoba dashboard & logika kontrol di PC
 
-## Wiring Pinout ESP32-S3
+## Wiring Pinout ESP32-S3 SuperMini (100% Pin Luar: GPIO 1–13)
 
-Semua pin dipilih dari GPIO aman ESP32-S3 (menghindari strapping pins, USB D-/D+, dan flash/PSRAM). Semua pin bisa diubah di `firmware/line_follower_esp32s3/config.h`.
+Semua pin menggunakan **pin luar ESP32-S3 SuperMini (`GPIO 1` s/d `GPIO 13`)** tanpa perlu menyolder pad dalam. Pin `STBY` TB6612FNG di-jumper langsung ke `3V3`.
 
-| Komponen | Pin Modul | GPIO ESP32-S3 | Catatan |
+| Komponen | Pin Modul | GPIO ESP32-S3 SuperMini | Catatan |
 |---|---|---|---|
-| **TB6612FNG (Motor Kiri N20 A)** | `PWMA` | `GPIO 11` | PWM 20 kHz |
-| **TB6612FNG (Motor Kiri N20 A)** | `AIN1` | `GPIO 12` | Arah motor kiri |
-| **TB6612FNG (Motor Kiri N20 A)** | `AIN2` | `GPIO 13` | Arah motor kiri |
-| **TB6612FNG (Standby)** | `STBY` | `GPIO 14` | HIGH = aktif |
-| **TB6612FNG (Motor Kanan N20 B)** | `BIN1` | `GPIO 15` | Arah motor kanan |
-| **TB6612FNG (Motor Kanan N20 B)** | `BIN2` | `GPIO 16` | Arah motor kanan |
-| **TB6612FNG (Motor Kanan N20 B)** | `PWMB` | `GPIO 17` | PWM 20 kHz |
-| **Sensor Garis IR (5 Channel)** | `S1..S5` | `GPIO 4, 5, 6, 7, 8` | Kiri jauh (`S1`) ke kanan jauh (`S5`) |
-| **Sensor Api (Flame Sensor)** | `DO` / `AO` | `GPIO 9` | Default digital `DO` (aktif LOW) |
-| **MOSFET Kipas Pemadam** | `Gate` | `GPIO 10` | Gunakan resistor gate 220 ohm + pulldown 10k ohm ke GND, serta diode flyback paralel dengan kipas |
+| **TB6612FNG (Motor Kiri N20 A)** | `PWMA` | `GPIO 8` | PWM 20 kHz |
+| **TB6612FNG (Motor Kiri N20 A)** | `AIN1` | `GPIO 9` | Arah motor kiri |
+| **TB6612FNG (Motor Kiri N20 A)** | `AIN2` | `GPIO 10` | Arah motor kiri |
+| **TB6612FNG (Standby)** | `STBY` | **`3V3`** | Jumper langsung ke `VCC`/`3V3` |
+| **TB6612FNG (Motor Kanan N20 B)** | `BIN1` | `GPIO 11` | Arah motor kanan |
+| **TB6612FNG (Motor Kanan N20 B)** | `BIN2` | `GPIO 12` | Arah motor kanan |
+| **TB6612FNG (Motor Kanan N20 B)** | `PWMB` | `GPIO 13` | PWM 20 kHz |
+| **Sensor Garis IR (5 Channel)** | `S1..S5` | `GPIO 1, 2, 3, 4, 5` | Kiri jauh (`S1`) ke kanan jauh (`S5`) |
+| **Sensor Api (Flame Sensor)** | `DO` / `AO` | `GPIO 6` | Default digital `DO` (aktif LOW) |
+| **MOSFET Kipas Pemadam** | `Gate` | `GPIO 7` | Resistor gate 220 ohm + pulldown 10k ohm ke GND + diode flyback |
 
 > **Catatan Daya:** Hubungkan `VM` TB6612FNG dan positif kipas ke suplai baterai (misal LiPo 2S 7.4V atau sesuai rating N20 & kipas), `VCC` logika TB6612FNG ke `3.3V` ESP32-S3, dan pastikan semua **GND disatukan (common ground)**.
 

@@ -1,17 +1,17 @@
 #include <Arduino.h>
 
 // ============================================================================
-// SKETCH TES MOTOR N20 + TB6612FNG (ESP32-S3 DAYA USB LAPTOP, MOTOR BATERAI 7.4V)
-// Pinout sama persis dengan firmware utama agar tidak perlu bongkar kabel lagi.
+// SKETCH TES MOTOR N20 + TB6612FNG UNTUK ESP32-S3 SUPERMINI (PIN LUAR 8..13)
+// ESP32-S3 daya dari USB Laptop, Motor daya dari Baterai 7.4V.
+// CATATAN: Pin STBY pada TB6612FNG sambung langsung ke 3V3!
 // ============================================================================
 
-#define PIN_PWMA  11
-#define PIN_AIN1  12
-#define PIN_AIN2  13
-#define PIN_STBY  14
-#define PIN_BIN1  15
-#define PIN_BIN2  16
-#define PIN_PWMB  17
+#define PIN_PWMA  8
+#define PIN_AIN1  9
+#define PIN_AIN2  10
+#define PIN_BIN1  11
+#define PIN_BIN2  12
+#define PIN_PWMB  13
 
 #define PWM_FREQ  20000
 #define PWM_RES   8       // 0..255
@@ -122,13 +122,11 @@ void setup() {
   pinMode(PIN_AIN2, OUTPUT);
   pinMode(PIN_BIN1, OUTPUT);
   pinMode(PIN_BIN2, OUTPUT);
-  pinMode(PIN_STBY, OUTPUT);
 
   PWM_ATTACH(PIN_PWMA, PWM_FREQ, PWM_RES, CH_LEFT);
   PWM_ATTACH(PIN_PWMB, PWM_FREQ, PWM_RES, CH_RIGHT);
 
-  // Aktifkan TB6612FNG namun mulai dalam keadaan STOP agar aman
-  digitalWrite(PIN_STBY, HIGH);
+  // STBY terhubung langsung ke 3V3; mulai dalam keadaan STOP agar aman
   stopMotors();
 
   printMenu();

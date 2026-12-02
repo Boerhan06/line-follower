@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "start": "node sim-server.js",
-    "dev": "node --watch sim-server.js"
+    "dev": "node --watch sim-server.js",
+    "usb": "\"%LOCALAPPDATA%\\Programs\\Arduino IDE\\resources\\app\\lib\\backend\\resources\\arduino-cli.exe\" monitor -p COM8 -c baudrate=115200"
   }
 }

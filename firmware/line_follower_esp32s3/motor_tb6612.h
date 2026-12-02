@@ -18,7 +18,9 @@ public:
     pinMode(PIN_MOTOR_AIN2, OUTPUT);
     pinMode(PIN_MOTOR_BIN1, OUTPUT);
     pinMode(PIN_MOTOR_BIN2, OUTPUT);
-    pinMode(PIN_MOTOR_STBY, OUTPUT);
+    if (PIN_MOTOR_STBY >= 0) {
+      pinMode(PIN_MOTOR_STBY, OUTPUT);
+    }
 
     PWM_ATTACH(PIN_MOTOR_PWMA, MOTOR_PWM_FREQ, MOTOR_PWM_RES, MOTOR_CH_LEFT);
     PWM_ATTACH(PIN_MOTOR_PWMB, MOTOR_PWM_FREQ, MOTOR_PWM_RES, MOTOR_CH_RIGHT);
@@ -28,7 +30,9 @@ public:
   }
 
   void enable(bool on) {
-    digitalWrite(PIN_MOTOR_STBY, on ? HIGH : LOW);
+    if (PIN_MOTOR_STBY >= 0) {
+      digitalWrite(PIN_MOTOR_STBY, on ? HIGH : LOW);
+    }
   }
 
   // Kecepatan: -255 (mundur penuh) sampai +255 (maju penuh)

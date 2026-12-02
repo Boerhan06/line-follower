@@ -2,8 +2,8 @@
 #include <Arduino.h>
 
 // ============================================================================
-// KONFIGURASI HARDWARE ESP32-S3 LINE FOLLOWER + PEMADAM API
-// Semua pin dipilih dari GPIO aman ESP32-S3 (menghindari strapping, USB, PSRAM)
+// KONFIGURASI HARDWARE ESP32-S3 SUPERMINI (100% PIN LUAR: GPIO 1..13)
+// Pin STBY pada TB6612FNG disambung langsung ke 3V3 untuk hemat 1 GPIO.
 // ============================================================================
 
 // --- Wi-Fi Access Point (ESP32-S3 membuat Wi-Fi sendiri) ---
@@ -13,13 +13,14 @@
 
 // --- Motor Driver TB6612FNG (2x Motor N20) ---
 // Motor A = Kiri, Motor B = Kanan
-#define PIN_MOTOR_PWMA    11
-#define PIN_MOTOR_AIN1    12
-#define PIN_MOTOR_AIN2    13
-#define PIN_MOTOR_STBY    14
-#define PIN_MOTOR_BIN1    15
-#define PIN_MOTOR_BIN2    16
-#define PIN_MOTOR_PWMB    17
+// CATATAN: Pin STBY TB6612FNG langsung sambung ke 3V3!
+#define PIN_MOTOR_PWMA    8
+#define PIN_MOTOR_AIN1    9
+#define PIN_MOTOR_AIN2    10
+#define PIN_MOTOR_STBY    -1      // -1 = STBY disambung langsung ke 3V3
+#define PIN_MOTOR_BIN1    11
+#define PIN_MOTOR_BIN2    12
+#define PIN_MOTOR_PWMB    13
 
 // Set true jika arah putaran motor terbalik saat maju
 #define INVERT_MOTOR_LEFT   false
@@ -32,22 +33,22 @@
 #define MOTOR_CH_RIGHT      1
 
 // --- Sensor Garis IR (5 Channel: Kiri Jauh -> Kanan Jauh) ---
-// Menggunakan GPIO 4..8 (semua mendukung digital & ADC1 di ESP32-S3)
+// Menggunakan GPIO 1..5 (semua pin luar ESP32-S3 SuperMini)
 #define LINE_SENSOR_COUNT   5
-static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {4, 5, 6, 7, 8};
+static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 
 // true = modul IR mengeluarkan LOW saat mendeteksi garis hitam (umum pada TCRT5000)
 // false = modul IR mengeluarkan HIGH saat mendeteksi garis hitam
 #define LINE_ACTIVE_LOW     true
 
 // --- Sensor Api (Flame Sensor) ---
-#define PIN_FLAME_SENSOR    9       // GPIO 9 (ADC1_CH8, bisa digital atau analog)
+#define PIN_FLAME_SENSOR    6       // GPIO 6 (pin luar, mendukung digital & ADC1)
 #define FLAME_USE_ANALOG    false   // Ubah true jika memakai pin AO (analog)
 #define FLAME_ACTIVE_LOW    true    // Modul sensor api digital umumnya LOW saat ada api
 #define FLAME_ANALOG_THRESH 1800    // Threshold ADC (0..4095) jika FLAME_USE_ANALOG true
 
 // --- Kipas Pemadam via MOSFET (N-Channel Logic-Level, misal IRLZ44N / AO3400) ---
-#define PIN_FAN_MOSFET      10      // Gate MOSFET (gunakan resistor gate 220 ohm + pulldown 10k)
+#define PIN_FAN_MOSFET      7       // GPIO 7 (pin luar; resistor gate 220 ohm + pulldown 10k)
 #define FAN_PWM_FREQ        1000    // 1kHz cocok untuk kontrol kecepatan kipas DC via MOSFET
 #define FAN_PWM_RES         8       // 8-bit: 0..255
 #define FAN_PWM_CH          2

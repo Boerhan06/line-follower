@@ -29,63 +29,57 @@
 
   <rect width="1160" height="660" class="bg"/>
 
-  <!-- Header -->
-  <text x="32" y="40" class="title">Wiring Tes Motor: ESP32-S3 (USB Laptop) + TB6612FNG (Baterai 7.4V)</text>
-  <text x="32" y="62" class="sub">Daya logika dari USB Laptop, daya motor dari Baterai LiPo 2S 7.4V — WAJIB Common Ground (GND disatukan)</text>
+  <text x="32" y="40" class="title">Wiring Tes Motor: ESP32-S3 SuperMini (USB Laptop) + TB6612FNG (Baterai 7.4V)</text>
+  <text x="32" y="62" class="sub">100% Pin Luar (GPIO 8..13) — STBY sambung langsung ke 3V3 — WAJIB Common Ground (GND disatukan)</text>
 
   <!-- Laptop USB Block -->
   <g transform="translate(32, 110)">
     <rect width="205" height="106" class="box-usb"/>
     <text x="16" y="28" class="head">1. Laptop (USB)</text>
-    <text x="16" y="48" class="small">Menyuplai ESP32-S3 (5V USB)</text>
+    <text x="16" y="48" class="small">Menyuplai SuperMini (5V USB)</text>
     <text x="16" y="66" class="small">+ Upload &amp; Serial Monitor</text>
     <text x="16" y="90" class="pin">Kabel USB-C Data</text>
     <circle cx="205" cy="64" r="5" fill="#1d4ed8"/>
   </g>
 
-  <!-- ESP32-S3 Block -->
+  <!-- ESP32-S3 SuperMini Block -->
   <g transform="translate(300, 100)">
-    <rect width="250" height="365" class="box-esp"/>
-    <text x="125" y="34" text-anchor="middle" class="head-inv">ESP32-S3</text>
-    <text x="125" y="52" text-anchor="middle" class="small-inv">Daya dari Port USB-C Laptop</text>
+    <rect width="250" height="350" class="box-esp"/>
+    <text x="125" y="34" text-anchor="middle" class="head-inv">ESP32-S3 SuperMini</text>
+    <text x="125" y="52" text-anchor="middle" class="small-inv">Pin Luar Saja (Max GPIO 13)</text>
     <line x1="18" y1="64" x2="232" y2="64" stroke="#3f3f46" stroke-width="1"/>
 
-    <!-- USB input on left -->
     <circle cx="0" cy="74" r="5" fill="#60a5fa"/>
     <text x="12" y="78" class="pin-inv">USB-C (5V Laptop)</text>
 
-    <!-- Right pins to TB6612FNG -->
     <circle cx="250" cy="100" r="5" fill="#fb923c"/>
-    <text x="236" y="104" text-anchor="end" class="pin-inv">3V3 OUT</text>
+    <text x="236" y="104" text-anchor="end" class="pin-inv">3V3 OUT (ke VCC+STBY)</text>
 
     <circle cx="250" cy="134" r="5" fill="#c084fc"/>
-    <text x="236" y="138" text-anchor="end" class="pin-inv">(PWMA) GPIO 11</text>
+    <text x="236" y="138" text-anchor="end" class="pin-inv">(PWMA) GPIO 8</text>
 
-    <circle cx="250" cy="164" r="5" fill="#c084fc"/>
-    <text x="236" y="168" text-anchor="end" class="pin-inv">(AIN1) GPIO 12</text>
+    <circle cx="250" cy="166" r="5" fill="#c084fc"/>
+    <text x="236" y="170" text-anchor="end" class="pin-inv">(AIN1) GPIO 9</text>
 
-    <circle cx="250" cy="194" r="5" fill="#c084fc"/>
-    <text x="236" y="198" text-anchor="end" class="pin-inv">(AIN2) GPIO 13</text>
+    <circle cx="250" cy="198" r="5" fill="#c084fc"/>
+    <text x="236" y="202" text-anchor="end" class="pin-inv">(AIN2) GPIO 10</text>
 
-    <circle cx="250" cy="224" r="5" fill="#c084fc"/>
-    <text x="236" y="228" text-anchor="end" class="pin-inv">(STBY) GPIO 14</text>
+    <circle cx="250" cy="230" r="5" fill="#c084fc"/>
+    <text x="236" y="234" text-anchor="end" class="pin-inv">(BIN1) GPIO 11</text>
 
-    <circle cx="250" cy="254" r="5" fill="#c084fc"/>
-    <text x="236" y="258" text-anchor="end" class="pin-inv">(BIN1) GPIO 15</text>
+    <circle cx="250" cy="262" r="5" fill="#c084fc"/>
+    <text x="236" y="266" text-anchor="end" class="pin-inv">(BIN2) GPIO 12</text>
 
-    <circle cx="250" cy="284" r="5" fill="#c084fc"/>
-    <text x="236" y="288" text-anchor="end" class="pin-inv">(BIN2) GPIO 16</text>
+    <circle cx="250" cy="294" r="5" fill="#c084fc"/>
+    <text x="236" y="298" text-anchor="end" class="pin-inv">(PWMB) GPIO 13</text>
 
-    <circle cx="250" cy="314" r="5" fill="#c084fc"/>
-    <text x="236" y="318" text-anchor="end" class="pin-inv">(PWMB) GPIO 17</text>
-
-    <circle cx="250" cy="346" r="5" fill="#a1a1aa"/>
-    <text x="236" y="350" text-anchor="end" class="pin-inv">GND (Wajib Sambung)</text>
+    <circle cx="250" cy="330" r="5" fill="#a1a1aa"/>
+    <text x="236" y="334" text-anchor="end" class="pin-inv">GND (Wajib Sambung)</text>
   </g>
 
   <!-- TB6612FNG Block -->
   <g transform="translate(680, 100)">
-    <rect width="230" height="365" class="box-tb"/>
+    <rect width="230" height="350" class="box-tb"/>
     <text x="16" y="28" class="head">2. TB6612FNG</text>
     <text x="16" y="46" class="small">Dual Motor Driver Module</text>
 
@@ -93,31 +87,28 @@
     <text x="14" y="78" class="pin">VM (+7.4V Baterai)</text>
 
     <circle cx="0" cy="100" r="5" fill="#ea580c"/>
-    <text x="14" y="104" class="pin">VCC (3.3V ESP32)</text>
+    <text x="14" y="104" class="pin">VCC + STBY (3.3V)</text>
 
     <circle cx="0" cy="134" r="5" fill="#7c3aed"/>
     <text x="14" y="138" class="pin">PWMA</text>
 
-    <circle cx="0" cy="164" r="5" fill="#7c3aed"/>
-    <text x="14" y="168" class="pin">AIN1</text>
+    <circle cx="0" cy="166" r="5" fill="#7c3aed"/>
+    <text x="14" y="170" class="pin">AIN1</text>
 
-    <circle cx="0" cy="194" r="5" fill="#7c3aed"/>
-    <text x="14" y="198" class="pin">AIN2</text>
+    <circle cx="0" cy="198" r="5" fill="#7c3aed"/>
+    <text x="14" y="202" class="pin">AIN2</text>
 
-    <circle cx="0" cy="224" r="5" fill="#7c3aed"/>
-    <text x="14" y="228" class="pin">STBY</text>
+    <circle cx="0" cy="230" r="5" fill="#7c3aed"/>
+    <text x="14" y="234" class="pin">BIN1</text>
 
-    <circle cx="0" cy="254" r="5" fill="#7c3aed"/>
-    <text x="14" y="258" class="pin">BIN1</text>
+    <circle cx="0" cy="262" r="5" fill="#7c3aed"/>
+    <text x="14" y="266" class="pin">BIN2</text>
 
-    <circle cx="0" cy="284" r="5" fill="#7c3aed"/>
-    <text x="14" y="288" class="pin">BIN2</text>
+    <circle cx="0" cy="294" r="5" fill="#7c3aed"/>
+    <text x="14" y="298" class="pin">PWMB</text>
 
-    <circle cx="0" cy="314" r="5" fill="#7c3aed"/>
-    <text x="14" y="318" class="pin">PWMB</text>
-
-    <circle cx="0" cy="346" r="5" fill="#18181b"/>
-    <text x="14" y="350" class="pin">GND (Common)</text>
+    <circle cx="0" cy="330" r="5" fill="#18181b"/>
+    <text x="14" y="334" class="pin">GND (Common)</text>
 
     <!-- Motor Outputs -->
     <circle cx="230" cy="148" r="5" fill="#0f766e"/>
@@ -126,15 +117,15 @@
     <circle cx="230" cy="178" r="5" fill="#0f766e"/>
     <text x="218" y="182" text-anchor="end" class="pin">AO2</text>
 
-    <circle cx="230" cy="268" r="5" fill="#0f766e"/>
-    <text x="218" y="272" text-anchor="end" class="pin">BO1</text>
+    <circle cx="230" cy="256" r="5" fill="#0f766e"/>
+    <text x="218" y="260" text-anchor="end" class="pin">BO1</text>
 
-    <circle cx="230" cy="298" r="5" fill="#0f766e"/>
-    <text x="218" y="302" text-anchor="end" class="pin">BO2</text>
+    <circle cx="230" cy="286" r="5" fill="#0f766e"/>
+    <text x="218" y="290" text-anchor="end" class="pin">BO2</text>
   </g>
 
-  <!-- Battery 7.4V Block (Bottom Center-Right) -->
-  <g transform="translate(680, 505)">
+  <!-- Battery 7.4V Block -->
+  <g transform="translate(680, 500)">
     <rect width="230" height="120" class="box-bat"/>
     <text x="16" y="28" class="head">3. Baterai LiPo 2S (7.4V)</text>
     <text x="16" y="48" class="small">Khusus daya motor TB6612FNG</text>
@@ -156,7 +147,7 @@
     <circle cx="0" cy="63" r="5" fill="#0f766e"/>
   </g>
 
-  <g transform="translate(980, 335)">
+  <g transform="translate(980, 325)">
     <rect width="146" height="90" class="box"/>
     <text x="73" y="32" text-anchor="middle" class="head">Motor N20</text>
     <text x="73" y="50" text-anchor="middle" class="small">Kanan (Channel B)</text>
@@ -165,42 +156,33 @@
     <circle cx="0" cy="63" r="5" fill="#0f766e"/>
   </g>
 
-  <!-- Safety Warning Box (Bottom Left) -->
-  <g transform="translate(32, 505)">
+  <!-- Safety Warning Box -->
+  <g transform="translate(32, 500)">
     <rect width="585" height="120" class="box-warn"/>
     <text x="16" y="28" class="head">Aturan Penting Saat Tes Dual-Power (USB + Baterai 7.4V)</text>
-    <text x="16" y="52" class="txt-bold">1. JANGAN sambungkan (+) 7.4V baterai ke pin 5V / VIN / 3V3 ESP32-S3!</text>
-    <text x="16" y="74" class="txt">2. WAJIB sambungkan (-) GND baterai ke GND TB6612FNG dan GND ESP32-S3.</text>
-    <text x="16" y="96" class="txt">3. Colok USB &amp; upload dulu, angkat roda dari meja, baru sambungkan baterai 7.4V.</text>
+    <text x="16" y="52" class="txt-bold">1. JANGAN sambungkan (+) 7.4V baterai ke pin 5V / 3V3 SuperMini!</text>
+    <text x="16" y="74" class="txt">2. Jumper pin STBY ke VCC (3.3V) di TB6612FNG agar selalu aktif.</text>
+    <text x="16" y="96" class="txt">3. WAJIB satukan (-) GND baterai, GND TB6612FNG, dan GND SuperMini.</text>
   </g>
 
-  <!-- ==================== WIRES ==================== -->
-  <!-- Laptop USB to ESP32-S3 -->
+  <!-- Wires -->
   <line x1="237" y1="174" x2="300" y2="174" class="w-usb"/>
-
-  <!-- 3.3V ESP32-S3 to TB6612 VCC -->
   <line x1="550" y1="200" x2="680" y2="200" class="w-3v"/>
-
-  <!-- GPIO 11..17 to TB6612 -->
   <line x1="550" y1="234" x2="680" y2="234" class="w-sig"/>
-  <line x1="550" y1="264" x2="680" y2="264" class="w-sig"/>
-  <line x1="550" y1="294" x2="680" y2="294" class="w-sig"/>
-  <line x1="550" y1="324" x2="680" y2="324" class="w-sig"/>
-  <line x1="550" y1="354" x2="680" y2="354" class="w-sig"/>
-  <line x1="550" y1="384" x2="680" y2="384" class="w-sig"/>
-  <line x1="550" y1="414" x2="680" y2="414" class="w-sig"/>
+  <line x1="550" y1="266" x2="680" y2="266" class="w-sig"/>
+  <line x1="550" y1="298" x2="680" y2="298" class="w-sig"/>
+  <line x1="550" y1="330" x2="680" y2="330" class="w-sig"/>
+  <line x1="550" y1="362" x2="680" y2="362" class="w-sig"/>
+  <line x1="550" y1="394" x2="680" y2="394" class="w-sig"/>
 
-  <!-- Common GND: ESP32 GND -> TB6612 GND -> Battery (-) -->
-  <line x1="550" y1="446" x2="680" y2="446" class="w-gnd"/>
-  <path d="M 642 446 L 642 607 L 680 607" class="w-gnd"/>
-  <circle cx="642" cy="446" r="4.5" fill="#18181b"/>
+  <line x1="550" y1="430" x2="680" y2="430" class="w-gnd"/>
+  <path d="M 642 430 L 642 602 L 680 602" class="w-gnd"/>
+  <circle cx="642" cy="430" r="4.5" fill="#18181b"/>
 
-  <!-- Battery (+) +7.4V ONLY to TB6612 VM -->
-  <path d="M 680 581 L 656 581 L 656 174 L 680 174" class="w-7v"/>
+  <path d="M 680 576 L 656 576 L 656 174 L 680 174" class="w-7v"/>
 
-  <!-- TB6612 to Motors -->
   <line x1="910" y1="248" x2="980" y2="248" class="w-mot"/>
   <line x1="910" y1="278" x2="980" y2="278" class="w-mot"/>
-  <line x1="910" y1="368" x2="980" y2="368" class="w-mot"/>
-  <line x1="910" y1="398" x2="980" y2="398" class="w-mot"/>
+  <line x1="910" y1="356" x2="980" y2="356" class="w-mot"/>
+  <line x1="910" y1="386" x2="980" y2="386" class="w-mot"/>
 </svg>
