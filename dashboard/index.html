@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LF-S3 Console | Kontrol Line Follower ESP32-S3</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <h1 class="brand-title">LF-S3 Console</h1>
+        <span class="conn-status" id="connStatus" aria-live="polite">
+          <span class="status-dot" id="connDot" aria-hidden="true"></span>
+          <span id="connText">Menghubungkan...</span>
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="mode-switch" role="group" aria-label="Mode Operasi Robot">
+          <button type="button" class="mode-btn" data-mode="IDLE" aria-pressed="false">Siaga</button>
+          <button type="button" class="mode-btn" data-mode="AUTO" aria-pressed="false">Auto</button>
+          <button type="button" class="mode-btn" data-mode="MANUAL" aria-pressed="false">Manual</button>
+        </div>
+
+        <button type="button" class="btn-secondary" id="themeToggle" aria-label="Ganti tema tampilan">
+          Gelap
+        </button>
+
+        <button type="button" class="btn-estop" id="estopBtn">
+          Berhenti Darurat
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="state-banner" id="stateBanner" role="status" aria-live="polite">
+      <p class="banner-text" id="bannerText">Memuat telemetri dari perangkat ESP32-S3...</p>
+      <button type="button" class="btn-secondary" id="retryBtn" hidden>Coba Sambungkan Ulang</button>
+    </section>
+
+    <div class="workspace">
+      <!-- Kolom Kiri: Kendali Mobil & Kipas MOSFET -->
+      <section class="panel" aria-labelledby="driveHeading">
+        <div class="panel-head">
+          <div>
+            <h2 id="driveHeading">Kendali Mobil</h2>
+            <p class="panel-sub">Tahan tombol arah atau gunakan keyboard (W A S D / Panah, Spasi untuk berhenti).</p>
+          </div>
+          <span class="state-tag" id="robotStateTag">--</span>
+        </div>
+
+        <div class="dpad-wrap">
+          <div class="dpad" role="group" aria-label="Tombol Arah Mobil">
+            <button type="button" class="dpad-btn dpad-up" data-cmd="FORWARD" aria-label="Maju">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+              <span>Maju</span>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-left" data-cmd="LEFT" aria-label="Belok Kiri">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+              <span>Kiri</span>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-stop" data-cmd="STOP" aria-label="Berhenti">
+              <span>Stop</span>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-right" data-cmd="RIGHT" aria-label="Belok Kanan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              <span>Kanan</span>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-down" data-cmd="BACKWARD" aria-label="Mundur">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+              <span>Mundur</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <div class="range-head">
+            <label for="speedSlider">Kecepatan Manual (PWM)</label>
+            <output id="speedValue" class="mono">135</output>
+          </div>
+          <input type="range" id="speedSlider" min="40" max="255" step="5" value="135">
+        </div>
+
+        <hr class="divider">
+
+        <div class="fan-block">
+          <div class="fan-head">
+            <div>
+              <h3>Kipas Pemadam (MOSFET)</h3>
+              <p class="panel-sub">Aktif otomatis saat sensor api mendeteksi nyala di mode Auto.</p>
+            </div>
+            <button type="button" class="btn-toggle" id="fanToggle" aria-pressed="false">
+              Kipas: Mati
+            </button>
+          </div>
+
+          <div class="control-row">
+            <div class="range-head">
+              <label for="fanPwmSlider">Daya Kipas MOSFET</label>
+              <output id="fanPwmValue" class="mono">100%</output>
+            </div>
+            <input type="range" id="fanPwmSlider" min="20" max="100" step="5" value="100">
+          </div>
+        </div>
+      </section>
+
+      <!-- Kolom Kanan: Telemetri Sensor, Motor TB6612FNG, dan Tuning PID -->
+      <div class="right-stack">
+        <section class="panel" aria-labelledby="sensorHeading">
+          <div class="panel-head">
+            <h2 id="sensorHeading">Sensor Garis & Api</h2>
+            <span class="mono muted" id="deviceLabel">--</span>
+          </div>
+
+          <div class="line-section">
+            <div class="metric-row">
+              <span class="label-text">Array Sensor IR (5 Channel)</span>
+              <span class="mono" id="lineErrorVal">Error: --</span>
+            </div>
+            <div class="sensor-strip" id="sensorStrip" aria-label="Status 5 sensor garis IR">
+              <div class="sensor-cell" data-idx="0"><span>S1</span></div>
+              <div class="sensor-cell" data-idx="1"><span>S2</span></div>
+              <div class="sensor-cell" data-idx="2"><span>S3</span></div>
+              <div class="sensor-cell" data-idx="3"><span>S4</span></div>
+              <div class="sensor-cell" data-idx="4"><span>S5</span></div>
+            </div>
+          </div>
+
+          <div class="flame-box" id="flameBox">
+            <div class="flame-info">
+              <span class="label-text">Sensor Api</span>
+              <strong id="flameStatusText">--</strong>
+            </div>
+            <div class="flame-meta">
+              <span class="mono muted" id="flameRawText">Nilai: --</span>
+              <button type="button" class="btn-secondary btn-sm" id="simFlameBtn" hidden>
+                Simulasi Api
+              </button>
+            </div>
+          </div>
+
+          <div class="motor-grid">
+            <div class="motor-item">
+              <div class="metric-row">
+                <span class="label-text">Motor Kiri (N20 A)</span>
+                <span class="mono" id="leftPwmText">0</span>
+              </div>
+              <div class="bar-track" aria-hidden="true">
+                <div class="bar-fill" id="leftPwmBar"></div>
+              </div>
+            </div>
+
+            <div class="motor-item">
+              <div class="metric-row">
+                <span class="label-text">Motor Kanan (N20 B)</span>
+                <span class="mono" id="rightPwmText">0</span>
+              </div>
+              <div class="bar-track" aria-hidden="true">
+                <div class="bar-fill" id="rightPwmBar"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="pidHeading">
+          <div class="panel-head">
+            <h2 id="pidHeading">Tuning PID (Mode Auto)</h2>
+            <span class="save-feedback" id="pidFeedback" aria-live="polite"></span>
+          </div>
+
+          <form class="pid-form" id="pidForm">
+            <div class="pid-grid">
+              <div class="field">
+                <label for="kpInput">Kp</label>
+                <input type="number" id="kpInput" step="0.5" min="0" max="200" required>
+              </div>
+              <div class="field">
+                <label for="kiInput">Ki</label>
+                <input type="number" id="kiInput" step="0.1" min="0" max="50" required>
+              </div>
+              <div class="field">
+                <label for="kdInput">Kd</label>
+                <input type="number" id="kdInput" step="0.5" min="0" max="200" required>
+              </div>
+              <div class="field">
+                <label for="baseSpeedInput">Base PWM</label>
+                <input type="number" id="baseSpeedInput" step="5" min="40" max="255" required>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary" id="savePidBtn">Simpan Parameter PID</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>ESP32-S3 + TB6612FNG + 2x N20 + MOSFET Kipas</span>
+      <span class="mono" id="uptimeText">Uptime: --</span>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

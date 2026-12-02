@@ -1,0 +1,10 @@
+{
+  "name": "esp32s3-line-follower",
+  "version": "1.0.0",
+  "description": "ESP32-S3 Line Follower + Pemadam Api + Dashboard Vanilla JS & Simulator",
+  "private": true,
+  "scripts": {
+    "start": "node sim-server.js",
+    "dev": "node --watch sim-server.js"
+  }
+}

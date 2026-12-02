@@ -1,0 +1,346 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 880" width="1320" height="880" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #faf9f5; }
+      .title { font-size: 22px; font-weight: 700; fill: #18181b; }
+      .subtitle { font-size: 13px; fill: #52525b; }
+      .box { fill: #ffffff; stroke: #27272a; stroke-width: 2; rx: 10; }
+      .box-esp { fill: #18181b; stroke: #09090b; stroke-width: 2.5; rx: 12; }
+      .box-tb { fill: #fff7ed; stroke: #c2410c; stroke-width: 2; rx: 10; }
+      .box-pwr { fill: #fef2f2; stroke: #b91c1c; stroke-width: 2; rx: 10; }
+      .box-mos { fill: #f0fdf4; stroke: #15803d; stroke-width: 2; rx: 10; }
+      .box-head { font-size: 15px; font-weight: 700; fill: #18181b; }
+      .box-head-inv { font-size: 16px; font-weight: 700; fill: #ffffff; }
+      .box-sub { font-size: 11.5px; fill: #52525b; }
+      .box-sub-inv { font-size: 11.5px; fill: #a1a1aa; }
+      .pin { font-size: 12px; font-weight: 600; font-family: Consolas, ui-monospace, monospace; fill: #18181b; }
+      .pin-inv { font-size: 12px; font-weight: 600; font-family: Consolas, ui-monospace, monospace; fill: #f4f4f5; }
+      .w-pwr7 { fill: none; stroke: #dc2626; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+      .w-pwr3 { fill: none; stroke: #ea580c; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+      .w-gnd { fill: none; stroke: #27272a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+      .w-ir { fill: none; stroke: #2563eb; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+      .w-flame { fill: none; stroke: #d97706; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+      .w-mos { fill: none; stroke: #15803d; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+      .w-mot { fill: none; stroke: #7c3aed; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+      .w-n20 { fill: none; stroke: #0f766e; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+      .note-box { fill: #ffffff; stroke: #d4d4d8; stroke-width: 1.5; rx: 8; }
+      .note-txt { font-size: 12px; fill: #3f3f46; }
+      .badge { font-size: 11px; font-weight: 700; fill: #ffffff; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1320" height="880" class="bg"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="title">Wiring Diagram: ESP32-S3 Line Follower + Pemadam Api</text>
+  <text x="36" y="64" class="subtitle">Sesuai pinout default di firmware/line_follower_esp32s3/config.h (Semua GND wajib disatukan / Common Ground)</text>
+
+  <!-- Legend -->
+  <g transform="translate(650, 24)">
+    <rect x="0" y="0" width="634" height="48" class="note-box"/>
+    <line x1="16" y1="24" x2="40" y2="24" class="w-pwr7"/>
+    <text x="48" y="28" class="note-txt">+7.4V (Baterai)</text>
+    <line x1="148" y1="24" x2="172" y2="24" class="w-pwr3"/>
+    <text x="180" y="28" class="note-txt">+5V / +3.3V</text>
+    <line x1="262" y1="24" x2="286" y2="24" class="w-gnd"/>
+    <text x="294" y="28" class="note-txt">GND</text>
+    <line x1="336" y1="24" x2="360" y2="24" class="w-ir"/>
+    <text x="368" y="28" class="note-txt">IR</text>
+    <line x1="396" y1="24" x2="420" y2="24" class="w-flame"/>
+    <text x="428" y="28" class="note-txt">Api</text>
+    <line x1="460" y1="24" x2="484" y2="24" class="w-mos"/>
+    <text x="492" y="28" class="note-txt">MOSFET</text>
+    <line x1="552" y1="24" x2="576" y2="24" class="w-mot"/>
+    <text x="584" y="28" class="note-txt">TB6612</text>
+  </g>
+
+  <!-- ==================== POWER SUPPLY (TOP LEFT) ==================== -->
+  <g transform="translate(36, 98)">
+    <rect width="310" height="145" class="box-pwr"/>
+    <text x="16" y="26" class="box-head">1. Sumber Daya (LiPo 2S 7.4V)</text>
+    <text x="16" y="44" class="box-sub">Baterai LiPo 2S + Saklar Utama + Buck 5V 3A</text>
+
+    <rect x="16" y="60" width="122" height="68" fill="#ffffff" stroke="#dc2626" stroke-width="1.5" rx="6"/>
+    <text x="26" y="80" class="pin">LiPo 2S 7.4V</text>
+    <text x="26" y="100" class="note-txt">+7.4V -> VM, Kipas</text>
+    <text x="26" y="116" class="note-txt">GND -> Bus GND</text>
+
+    <rect x="156" y="60" width="138" height="68" fill="#ffffff" stroke="#ea580c" stroke-width="1.5" rx="6"/>
+    <text x="166" y="80" class="pin">Buck 5V (LM2596)</text>
+    <text x="166" y="100" class="note-txt">OUT 5V -> ESP 5V</text>
+    <text x="166" y="116" class="note-txt">GND -> Bus GND</text>
+  </g>
+
+  <!-- ==================== 5-CH IR SENSOR (MID LEFT) ==================== -->
+  <g transform="translate(36, 275)">
+    <rect width="310" height="230" class="box"/>
+    <text x="16" y="26" class="box-head">2. Sensor Garis IR (5-Channel)</text>
+    <text x="16" y="44" class="box-sub">TCRT5000 / BFD-1000 (Aktif LOW di garis hitam)</text>
+
+    <text x="24" y="74" class="pin">VCC (3.3V)</text>
+    <text x="24" y="96" class="pin">GND</text>
+    <text x="24" y="122" class="pin">S1 (Kiri Jauh)</text>
+    <text x="24" y="146" class="pin">S2 (Kiri)</text>
+    <text x="24" y="170" class="pin">S3 (Tengah)</text>
+    <text x="24" y="194" class="pin">S4 (Kanan)</text>
+    <text x="24" y="218" class="pin">S5 (Kanan Jauh)</text>
+
+    <!-- Terminals -->
+    <circle cx="310" cy="70" r="4.5" fill="#ea580c"/>
+    <circle cx="310" cy="92" r="4.5" fill="#27272a"/>
+    <circle cx="310" cy="118" r="4.5" fill="#2563eb"/>
+    <circle cx="310" cy="142" r="4.5" fill="#2563eb"/>
+    <circle cx="310" cy="166" r="4.5" fill="#2563eb"/>
+    <circle cx="310" cy="190" r="4.5" fill="#2563eb"/>
+    <circle cx="310" cy="214" r="4.5" fill="#2563eb"/>
+  </g>
+
+  <!-- ==================== FLAME SENSOR (BOTTOM LEFT) ==================== -->
+  <g transform="translate(36, 535)">
+    <rect width="310" height="135" class="box"/>
+    <text x="16" y="26" class="box-head">3. Sensor Api (Flame Sensor)</text>
+    <text x="16" y="44" class="box-sub">KY-026 / IR Flame (DO aktif LOW saat ada api)</text>
+
+    <text x="24" y="76" class="pin">VCC (3.3V)</text>
+    <text x="24" y="100" class="pin">GND</text>
+    <text x="24" y="124" class="pin">DO (Digital Out)</text>
+
+    <circle cx="310" cy="72" r="4.5" fill="#ea580c"/>
+    <circle cx="310" cy="96" r="4.5" fill="#27272a"/>
+    <circle cx="310" cy="120" r="4.5" fill="#d97706"/>
+  </g>
+
+  <!-- ==================== ESP32-S3 (CENTER) ==================== -->
+  <g transform="translate(470, 140)">
+    <rect width="280" height="515" class="box-esp"/>
+    <text x="140" y="34" text-anchor="middle" class="box-head-inv">ESP32-S3</text>
+    <text x="140" y="53" text-anchor="middle" class="box-sub-inv">DevKitC-1 / N16R8 (3.3V Logic)</text>
+    <line x1="20" y1="66" x2="260" y2="66" stroke="#3f3f46" stroke-width="1"/>
+
+    <!-- Left Pins -->
+    <circle cx="0" cy="92" r="5" fill="#ea580c"/>
+    <text x="14" y="96" class="pin-inv">5V (VIN)</text>
+
+    <circle cx="0" cy="124" r="5" fill="#ea580c"/>
+    <text x="14" y="128" class="pin-inv">3V3 OUT</text>
+
+    <circle cx="0" cy="156" r="5" fill="#71717a"/>
+    <text x="14" y="160" class="pin-inv">GND</text>
+
+    <circle cx="0" cy="253" r="5" fill="#60a5fa"/>
+    <text x="14" y="257" class="pin-inv">GPIO 4  (IR S1)</text>
+
+    <circle cx="0" cy="277" r="5" fill="#60a5fa"/>
+    <text x="14" y="281" class="pin-inv">GPIO 5  (IR S2)</text>
+
+    <circle cx="0" cy="301" r="5" fill="#60a5fa"/>
+    <text x="14" y="305" class="pin-inv">GPIO 6  (IR S3)</text>
+
+    <circle cx="0" cy="325" r="5" fill="#60a5fa"/>
+    <text x="14" y="329" class="pin-inv">GPIO 7  (IR S4)</text>
+
+    <circle cx="0" cy="349" r="5" fill="#60a5fa"/>
+    <text x="14" y="353" class="pin-inv">GPIO 8  (IR S5)</text>
+
+    <circle cx="0" cy="405" r="5" fill="#fbbf24"/>
+    <text x="14" y="409" class="pin-inv">GPIO 9  (FLAME)</text>
+
+    <circle cx="0" cy="465" r="5" fill="#4ade80"/>
+    <text x="14" y="469" class="pin-inv">GPIO 10 (FAN PWM)</text>
+
+    <!-- Right Pins -->
+    <circle cx="280" cy="124" r="5" fill="#c084fc"/>
+    <text x="266" y="128" text-anchor="end" class="pin-inv">(PWMA) GPIO 11</text>
+
+    <circle cx="280" cy="154" r="5" fill="#c084fc"/>
+    <text x="266" y="158" text-anchor="end" class="pin-inv">(AIN1) GPIO 12</text>
+
+    <circle cx="280" cy="184" r="5" fill="#c084fc"/>
+    <text x="266" y="188" text-anchor="end" class="pin-inv">(AIN2) GPIO 13</text>
+
+    <circle cx="280" cy="214" r="5" fill="#c084fc"/>
+    <text x="266" y="218" text-anchor="end" class="pin-inv">(STBY) GPIO 14</text>
+
+    <circle cx="280" cy="244" r="5" fill="#c084fc"/>
+    <text x="266" y="248" text-anchor="end" class="pin-inv">(BIN1) GPIO 15</text>
+
+    <circle cx="280" cy="274" r="5" fill="#c084fc"/>
+    <text x="266" y="278" text-anchor="end" class="pin-inv">(BIN2) GPIO 16</text>
+
+    <circle cx="280" cy="304" r="5" fill="#c084fc"/>
+    <text x="266" y="308" text-anchor="end" class="pin-inv">(PWMB) GPIO 17</text>
+
+    <circle cx="280" cy="356" r="5" fill="#71717a"/>
+    <text x="266" y="360" text-anchor="end" class="pin-inv">GND</text>
+  </g>
+
+  <!-- ==================== TB6612FNG (TOP RIGHT) ==================== -->
+  <g transform="translate(865, 140)">
+    <rect width="235" height="340" class="box-tb"/>
+    <text x="16" y="26" class="box-head">4. TB6612FNG</text>
+    <text x="16" y="44" class="box-sub">Dual Motor Driver Module</text>
+
+    <!-- Left side inputs -->
+    <circle cx="0" cy="74" r="4.5" fill="#dc2626"/>
+    <text x="12" y="78" class="pin">VM (+7.4V)</text>
+
+    <circle cx="0" cy="98" r="4.5" fill="#ea580c"/>
+    <text x="12" y="102" class="pin">VCC (3.3V)</text>
+
+    <circle cx="0" cy="124" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="128" class="pin">PWMA</text>
+
+    <circle cx="0" cy="154" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="158" class="pin">AIN1</text>
+
+    <circle cx="0" cy="184" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="188" class="pin">AIN2</text>
+
+    <circle cx="0" cy="214" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="218" class="pin">STBY</text>
+
+    <circle cx="0" cy="244" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="248" class="pin">BIN1</text>
+
+    <circle cx="0" cy="274" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="278" class="pin">BIN2</text>
+
+    <circle cx="0" cy="304" r="4.5" fill="#7c3aed"/>
+    <text x="12" y="308" class="pin">PWMB</text>
+
+    <circle cx="0" cy="328" r="4.5" fill="#27272a"/>
+    <text x="12" y="332" class="pin">GND</text>
+
+    <!-- Right side motor outputs -->
+    <circle cx="235" cy="128" r="4.5" fill="#0f766e"/>
+    <text x="223" y="132" text-anchor="end" class="pin">AO1</text>
+
+    <circle cx="235" cy="158" r="4.5" fill="#0f766e"/>
+    <text x="223" y="162" text-anchor="end" class="pin">AO2</text>
+
+    <circle cx="235" cy="248" r="4.5" fill="#0f766e"/>
+    <text x="223" y="252" text-anchor="end" class="pin">BO1</text>
+
+    <circle cx="235" cy="278" r="4.5" fill="#0f766e"/>
+    <text x="223" y="282" text-anchor="end" class="pin">BO2</text>
+  </g>
+
+  <!-- ==================== 2x N20 MOTORS (FAR RIGHT) ==================== -->
+  <g transform="translate(1150, 225)">
+    <rect width="136" height="90" class="box"/>
+    <text x="68" y="32" text-anchor="middle" class="box-head">Motor N20</text>
+    <text x="68" y="50" text-anchor="middle" class="box-sub">Kiri (Channel A)</text>
+    <text x="68" y="72" text-anchor="middle" class="pin">M+ / M-</text>
+    <circle cx="0" cy="43" r="4.5" fill="#0f766e"/>
+    <circle cx="0" cy="73" r="4.5" fill="#0f766e"/>
+  </g>
+
+  <g transform="translate(1150, 345)">
+    <rect width="136" height="90" class="box"/>
+    <text x="68" y="32" text-anchor="middle" class="box-head">Motor N20</text>
+    <text x="68" y="50" text-anchor="middle" class="box-sub">Kanan (Channel B)</text>
+    <text x="68" y="72" text-anchor="middle" class="pin">M+ / M-</text>
+    <circle cx="0" cy="43" r="4.5" fill="#0f766e"/>
+    <circle cx="0" cy="73" r="4.5" fill="#0f766e"/>
+  </g>
+
+  <!-- ==================== MOSFET + FAN (BOTTOM RIGHT) ==================== -->
+  <g transform="translate(510, 690)">
+    <rect width="776" height="160" class="box-mos"/>
+    <text x="18" y="28" class="box-head">5. Rangkaian Kipas Pemadam via N-Channel MOSFET (Logic-Level, misal IRLZ44N / AO3400)</text>
+
+    <!-- Gate Resistor 220 Ohm -->
+    <rect x="30" y="64" width="90" height="28" fill="#ffffff" stroke="#15803d" stroke-width="1.8" rx="4"/>
+    <text x="75" y="82" text-anchor="middle" class="pin">R1: 220 Ω</text>
+
+    <!-- Pulldown 10k Ohm -->
+    <rect x="134" y="108" width="92" height="26" fill="#ffffff" stroke="#27272a" stroke-width="1.5" rx="4"/>
+    <text x="180" y="125" text-anchor="middle" class="pin">R2: 10k Ω</text>
+
+    <!-- MOSFET Block -->
+    <rect x="250" y="50" width="166" height="92" fill="#ffffff" stroke="#15803d" stroke-width="2" rx="8"/>
+    <text x="333" y="72" text-anchor="middle" class="box-head">N-MOSFET</text>
+    <text x="262" y="96" class="pin">G (Gate)  ← R1</text>
+    <text x="262" y="114" class="pin">D (Drain) → Kipas (-)</text>
+    <text x="262" y="132" class="pin">S (Source)→ GND</text>
+
+    <!-- Flyback Diode -->
+    <rect x="448" y="104" width="144" height="36" fill="#ffffff" stroke="#dc2626" stroke-width="1.6" rx="5"/>
+    <text x="520" y="120" text-anchor="middle" class="pin">Diode 1N5819</text>
+    <text x="520" y="134" text-anchor="middle" class="box-sub">Katoda(+) ke +7.4V</text>
+
+    <!-- Fan Block -->
+    <rect x="618" y="50" width="140" height="92" fill="#ffffff" stroke="#0f766e" stroke-width="2" rx="8"/>
+    <text x="688" y="74" text-anchor="middle" class="box-head">Kipas DC</text>
+    <text x="688" y="94" text-anchor="middle" class="pin">(+) → +7.4V</text>
+    <text x="688" y="114" text-anchor="middle" class="pin">(-) → Drain (D)</text>
+    <text x="688" y="132" text-anchor="middle" class="box-sub">5V / 7.4V DC</text>
+
+    <!-- Internal MOSFET wires -->
+    <line x1="120" y1="78" x2="250" y2="78" class="w-mos"/>
+    <line x1="180" y1="78" x2="180" y2="108" class="w-gnd"/>
+    <line x1="180" y1="134" x2="180" y2="148" class="w-gnd"/>
+    <text x="190" y="149" class="pin">GND</text>
+    <line x1="416" y1="110" x2="618" y2="110" class="w-mos"/>
+    <line x1="520" y1="104" x2="520" y2="90" class="w-pwr7"/>
+    <line x1="520" y1="90" x2="618" y2="90" class="w-pwr7"/>
+  </g>
+
+  <!-- ==================== WIRING CONNECTIONS ==================== -->
+  <!-- Power 5V from Buck to ESP32-S3 5V -->
+  <path d="M 346 196 L 410 196 L 410 232 L 470 232" class="w-pwr3"/>
+
+  <!-- Power +7.4V from LiPo to TB6612 VM & Fan (+) -->
+  <path d="M 346 160 L 425 160 L 425 104 L 820 104 L 820 214 L 865 214" class="w-pwr7"/>
+  <path d="M 820 104 L 1300 104 L 1300 760 L 1268 760" class="w-pwr7"/>
+
+  <!-- 3.3V Logic rail from ESP32-S3 3V3 to IR, Flame, TB6612 VCC -->
+  <path d="M 470 264 L 400 264 L 400 345 L 346 345" class="w-pwr3"/>
+  <path d="M 400 345 L 400 607 L 346 607" class="w-pwr3"/>
+  <path d="M 470 264 L 444 264 L 444 120 L 800 120 L 800 238 L 865 238" class="w-pwr3"/>
+
+  <!-- Common GND bus -->
+  <path d="M 470 296 L 384 296 L 384 367 L 346 367" class="w-gnd"/>
+  <path d="M 384 367 L 384 631 L 346 631" class="w-gnd"/>
+  <path d="M 750 496 L 832 496 L 832 468 L 865 468" class="w-gnd"/>
+
+  <!-- IR S1..S5 to GPIO 4..8 -->
+  <line x1="346" y1="393" x2="470" y2="393" class="w-ir"/>
+  <line x1="346" y1="417" x2="470" y2="417" class="w-ir"/>
+  <line x1="346" y1="441" x2="470" y2="441" class="w-ir"/>
+  <line x1="346" y1="465" x2="470" y2="465" class="w-ir"/>
+  <line x1="346" y1="489" x2="470" y2="489" class="w-ir"/>
+
+  <!-- Flame DO to GPIO 9 -->
+  <path d="M 346 655 L 418 655 L 418 545 L 470 545" class="w-flame"/>
+
+  <!-- GPIO 10 to MOSFET Gate R1 -->
+  <path d="M 470 605 L 434 605 L 434 768 L 540 768" class="w-mos"/>
+
+  <!-- ESP32-S3 GPIO 11..17 to TB6612FNG -->
+  <line x1="750" y1="264" x2="865" y2="264" class="w-mot"/>
+  <line x1="750" y1="294" x2="865" y2="294" class="w-mot"/>
+  <line x1="750" y1="324" x2="865" y2="324" class="w-mot"/>
+  <line x1="750" y1="354" x2="865" y2="354" class="w-mot"/>
+  <line x1="750" y1="384" x2="865" y2="384" class="w-mot"/>
+  <line x1="750" y1="414" x2="865" y2="414" class="w-mot"/>
+  <line x1="750" y1="444" x2="865" y2="444" class="w-mot"/>
+
+  <!-- TB6612FNG to N20 Motors -->
+  <line x1="1100" y1="268" x2="1150" y2="268" class="w-n20"/>
+  <line x1="1100" y1="298" x2="1150" y2="298" class="w-n20"/>
+  <line x1="1100" y1="388" x2="1150" y2="388" class="w-n20"/>
+  <line x1="1100" y1="418" x2="1150" y2="418" class="w-n20"/>
+
+  <!-- Safety Note (Bottom Left) -->
+  <g transform="translate(36, 700)">
+    <rect width="440" height="150" class="note-box"/>
+    <text x="16" y="26" class="box-head">Checklist Sebelum Menyalakan Daya</text>
+    <text x="16" y="50" class="note-txt">1. Pastikan VM (7.4V) TIDAK terhubung ke 3.3V / GPIO ESP32-S3.</text>
+    <text x="16" y="72" class="note-txt">2. Pastikan semua GND (LiPo, Buck, ESP32-S3, TB6612, MOSFET)</text>
+    <text x="32" y="88" class="note-txt">terhubung menjadi satu (Common Ground).</text>
+    <text x="16" y="110" class="note-txt">3. Pasang diode flyback pada kipas (garis katoda ke +7.4V).</text>
+    <text x="16" y="132" class="note-txt">4. Uji arah motor di mode Manual; balik kabel jika terbalik.</text>
+  </g>
+</svg>
