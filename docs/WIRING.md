@@ -72,20 +72,21 @@ flowchart LR
 | `AO1`, `AO2` | **Motor N20 Kiri** | Tukar kabel jika arah putaran terbalik |
 | `BO1`, `BO2` | **Motor N20 Kanan** | Tukar kabel jika arah putaran terbalik |
 
-### C. Sensor Api & Kipas MOSFET (`GPIO 6` – `GPIO 7`, Langsung 7.4V Tanpa Step-Up)
+### C. Sensor Api & Modul MOSFET Kipas (`GPIO 6` – `GPIO 7`, Langsung 7.4V Tanpa Step-Up)
 
-> Jika kamu **belum memasang** sensor api dan kipas, firmware [line_follower_auto.ino](../firmware/line_follower_auto/line_follower_auto.ino) **tetap aman langsung jalan** sebagai line follower (karena `GPIO 6` menggunakan `INPUT_PULLUP` sehingga tidak memicu deteksi api palsu).
+> Karena kamu memakai **Modul MOSFET Driver siap pakai** (terminal hijau `PWM / GND` + terminal biru `+ / LOAD / -` yang sudah ada optocoupler & resistor bawaan), kamu **TIDAK perlu menambah resistor 220 Ω / 10k Ω lagi** — tinggal pasang ke terminal sekrup!
 
-![Detail Wiring MOSFET dan Kipas 4010](./wiring-mosfet-kipas.svg)
+![Detail Wiring Modul MOSFET dan Kipas 4010](./wiring-mosfet-kipas.svg)
 
-| Komponen | Pin | Sambung ke | Keterangan |
+| Komponen | Pin / Terminal | Sambung ke | Keterangan |
 |---|---|---|---|
 | **Sensor Api** | `VCC` / `GND` | `3V3` / `GND` Bersama | Wajib 3.3V |
 | **Sensor Api** | `DO` | **`GPIO 6`** | Aktif `LOW` saat ada api |
-| **MOSFET Kipas** | **Kaki Kiri — Gate (`G`)** | **`GPIO 7`** via Resistor `220 Ω` | Plus Resistor pulldown `10k Ω` dari `Gate` ke `GND` |
-| **MOSFET Kipas** | **Kaki Tengah — Drain (`D`)** | Kabel **Hitam `(-)`** Kipas 4010 | Low-side switch (memutus jalur negatif kipas) |
-| **MOSFET Kipas** | **Kaki Kanan — Source (`S`)** | `GND` Bersama & `(-)` Baterai | Jalur negatif |
-| **Kipas 4010** | Kabel **Merah `(+)`** | **`+7.4V` Baterai** (setelah Saklar, tanpa step-up) | Pasang **Dioda** (`1N4007`/`1N5819`) paralel kipas: **garis putih/katoda** ke kabel **Merah `(+)`**, sisi hitam ke kabel **Hitam `(-)`/Drain** |
+| **Modul MOSFET (Hijau)** | **`PWM`** | **`GPIO 7`** ESP32-S3 SuperMini | Sinyal pemicu kipas |
+| **Modul MOSFET (Hijau)** | **`GND`** | **`GND`** ESP32-S3 SuperMini | Ground sinyal |
+| **Modul MOSFET (Biru)** | **`+`** | **Kabel Merah `(+)` Baterai 7.4V** + **Kabel Merah `(+)` Kipas 4010** | Gabungkan kedua kabel merah masuk ke lubang `+` |
+| **Modul MOSFET (Biru)** | **`LOAD`** | **Kabel Hitam `(-)` Kipas 4010** | Jalur negatif kipas yang diputus-sambung MOSFET |
+| **Modul MOSFET (Biru)** | **`-`** | **Kabel Hitam `(-)` Baterai 7.4V** | Ground baterai |
 
 ---
 
