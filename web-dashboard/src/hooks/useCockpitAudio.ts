@@ -14,10 +14,25 @@ const BASS_NOTES = [110.0, 87.31, 65.41, 98.0];
 
 export function useCockpitAudio() {
   const [playing, setPlaying] = useState(false);
+  const [bgmVolume, setBgmVolumeState] = useState(0.75);
+  const bgmVolumeRef = useRef(0.75);
   const bgmCtxRef = useRef<AudioContext | null>(null);
   const bgmMasterRef = useRef<GainNode | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepRef = useRef(0);
+
+  const setBgmVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    bgmVolumeRef.current = clamped;
+    setBgmVolumeState(clamped);
+    if (bgmMasterRef.current && bgmCtxRef.current) {
+      bgmMasterRef.current.gain.setTargetAtTime(
+        Math.max(0.0001, clamped),
+        bgmCtxRef.current.currentTime,
+        0.04
+      );
+    }
+  }, []);
 
   // Shared AudioContext for SFX & live engine throttle
   const sfxCtxRef = useRef<AudioContext | null>(null);
@@ -354,7 +369,7 @@ export function useCockpitAudio() {
     }
 
     const master = ctx.createGain();
-    master.gain.setValueAtTime(0.75, ctx.currentTime);
+    master.gain.setValueAtTime(Math.max(0.0001, bgmVolumeRef.current), ctx.currentTime);
     master.connect(ctx.destination);
 
     bgmCtxRef.current = ctx;
@@ -391,6 +406,8 @@ export function useCockpitAudio() {
 
   return {
     playing,
+    bgmVolume,
+    setBgmVolume,
     toggleAudio,
     updateEngine,
     playClick,

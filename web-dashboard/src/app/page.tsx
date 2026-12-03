@@ -37,6 +37,8 @@ export default function CockpitPage() {
 
   const {
     playing: audioOn,
+    bgmVolume,
+    setBgmVolume,
     toggleAudio,
     updateEngine,
     playClick,
@@ -218,29 +220,49 @@ export default function CockpitPage() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={toggleAudio}
-              aria-pressed={audioOn}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition ${
-                audioOn
-                  ? "border-[#c8f135] bg-[#c8f135] text-[#0b0c0e]"
-                  : "border-[#262a31] bg-[#16181c] text-[#d4d8e0] hover:border-[#c8f135] hover:text-white"
-              }`}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                {audioOn ? (
-                  <>
-                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                  </>
-                ) : (
-                  <line x1="23" y1="9" x2="17" y2="15" />
-                )}
-              </svg>
-              <span>{audioOn ? "Musik On" : "Musik"}</span>
-            </button>
+            <div className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#262a31] bg-[#16181c] p-1">
+              <button
+                type="button"
+                onClick={toggleAudio}
+                aria-pressed={audioOn}
+                className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${
+                  audioOn
+                    ? "bg-[#c8f135] text-[#0b0c0e]"
+                    : "text-[#d4d8e0] hover:text-white"
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  {audioOn ? (
+                    <>
+                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                    </>
+                  ) : (
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                  )}
+                </svg>
+                <span>{audioOn ? "Musik On" : "Musik"}</span>
+              </button>
+
+              {audioOn && (
+                <div className="flex items-center gap-1.5 pr-2">
+                  <input
+                    type="range"
+                    aria-label="Volume backsound"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(bgmVolume * 100)}
+                    onChange={(e) => setBgmVolume(Number(e.target.value) / 100)}
+                    className="lime-slider !w-16"
+                  />
+                  <span className="w-7 font-mono text-[11px] text-[#c8f135] tabular-nums">
+                    {Math.round(bgmVolume * 100)}%
+                  </span>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
