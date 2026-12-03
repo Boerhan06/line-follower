@@ -5,7 +5,7 @@ Panduan wiring ini dibuat khusus agar robot **langsung berjalan otomatis begitu 
 - **Board:** ESP32-S3 SuperMini (**100% pin luar: `GPIO 1` s/d `GPIO 13`**, nol pin dalam)
 - **Sensor Garis:** 5-Channel IR (TCRT5000 / BFD-1000)
 - **Motor:** 2x Motor N20 + Driver **TB6612FNG**
-- **Opsional Pemadam Api:** Sensor Api + Kipas DC via N-Channel MOSFET
+- **Pemadam Api:** Sensor Api + Kipas 4010 (12V 0.1A @ 7.4V) via Modul MOSFET Driver (Optocoupler)
 - **Firmware siap upload:** [line_follower_auto.ino](../firmware/line_follower_auto/line_follower_auto.ino)
 
 ---
@@ -25,7 +25,7 @@ flowchart LR
   BAT["Baterai LiPo 2S 7.4V (+)"] --> SW["Saklar Utama ON/OFF"]
   SW -->|"+7.4V"| BUCK["Step-Down Buck 5V 3A (IN+)"]
   SW -->|"+7.4V"| VM["TB6612FNG (VM)"]
-  SW -->|"+7.4V"| FAN["Kipas DC (+)"]
+  SW -->|"+7.4V"| MOS["Modul MOSFET (+) & Kipas 4010 (+)"]
   BUCK -->|"+5.0V (Wajib cek multimeter)"| ESP5V["ESP32-S3 SuperMini (5V)"]
   ESP5V -->|"Regulator Internal -> 3V3"| RAIL33["Jalur 3.3V"]
   RAIL33 --> TBVCC["TB6612FNG (VCC + STBY)"]
@@ -36,7 +36,7 @@ flowchart LR
 ### Aturan Jalur Daya & Ground
 1. **Setel Buck Converter ke tepat `5.0V`** memakai multimeter *sebelum* menyambungkan `OUT+` ke pin **`5V`** ESP32-S3 SuperMini.
 2. **Jangan pernah** sambungkan `+7.4V` baterai langsung ke pin `5V` atau `3V3` ESP32-S3 SuperMini.
-3. **Common Ground (WAJIB):** Satukan semua kabel hitam/negatif (**`GND`**) dari Baterai `(-)`, Buck `IN-/OUT-`, ESP32-S3 `GND`, TB6612FNG `GND`, Sensor IR `GND`, Sensor Api `GND`, dan MOSFET `Source`.
+3. **Common Ground (WAJIB):** Satukan semua kabel hitam/negatif (**`GND`**) dari Baterai `(-)`, Buck `IN-/OUT-`, ESP32-S3 `GND`, TB6612FNG `GND`, Sensor IR `GND`, Sensor Api `GND`, dan terminal **`GND` / `-`** Modul MOSFET.
 4. **Saat Upload via USB Laptop:** Pastikan **Saklar Baterai posisi OFF** dulu agar daya USB dan daya Buck 5V tidak bentrok. Setelah selesai upload, cabut kabel USB, taruh robot di garis, lalu **nyalakan Saklar Baterai (ON)** — robot tunggu 2 detik lalu langsung jalan!
 
 ---

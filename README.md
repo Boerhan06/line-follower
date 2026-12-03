@@ -55,7 +55,7 @@ npm run usb
 |---|---|---|---|
 | **Sensor Garis** | 5-Channel IR (TCRT5000) | `S1` – `S5` | `GPIO 1, 2, 3, 4, 5` |
 | **Sensor Api** | Flame Sensor | `DO` | `GPIO 6` |
-| **Pemadam** | MOSFET Kipas DC | `Gate` (via `220 Ω` + `10k Ω` pulldown) | `GPIO 7` |
+| **Pemadam** | Modul MOSFET (Opto) + Kipas 4010 | `PWM` (Hijau) | `GPIO 7` (Biru: `+`, `LOAD`, `-`) |
 | **Motor Kiri (A)** | TB6612FNG + N20 | `PWMA`, `AIN1`, `AIN2` | `GPIO 8, 9, 10` |
 | **Motor Kanan (B)** | TB6612FNG + N20 | `BIN1`, `BIN2`, `PWMB` | `GPIO 11, 12, 13` |
 | **Driver Enable** | TB6612FNG | `STBY` & `VCC` | `3V3` (jumper langsung) |
