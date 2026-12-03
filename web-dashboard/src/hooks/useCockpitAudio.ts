@@ -19,27 +19,99 @@ export function useCockpitAudio() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepRef = useRef(0);
 
-  // Separate lightweight AudioContext for instant UI & Telemetry SFX
+  // Shared AudioContext for SFX & live engine throttle
   const sfxCtxRef = useRef<AudioContext | null>(null);
+  const engineRef = useRef<{
+    oscMain: OscillatorNode;
+    oscWhine: OscillatorNode;
+    filter: BiquadFilterNode;
+    gain: GainNode;
+  } | null>(null);
 
-  const getSfxCtx = useCallback((): AudioContext | null => {
+  const getSfxCtx = useCallback((createIfMissing = true): AudioContext | null => {
     if (typeof window === "undefined") return null;
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
     if (!sfxCtxRef.current || sfxCtxRef.current.state === "closed") {
+      if (!createIfMissing) return null;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
       sfxCtxRef.current = new AudioCtx();
     }
-    if (sfxCtxRef.current.state === "suspended") {
+    if (sfxCtxRef.current.state === "suspended" && createIfMissing) {
       sfxCtxRef.current.resume().catch(() => {});
     }
     return sfxCtxRef.current;
   }, []);
 
+  const ensureEngineNodes = useCallback((ctx: AudioContext) => {
+    if (engineRef.current) return engineRef.current;
+
+    const oscMain = ctx.createOscillator();
+    const oscWhine = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    // Low engine purr + futuristic EV motorsport whine
+    oscMain.type = "sawtooth";
+    oscMain.frequency.setValueAtTime(65, ctx.currentTime);
+
+    oscWhine.type = "triangle";
+    oscWhine.frequency.setValueAtTime(195, ctx.currentTime);
+
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(260, ctx.currentTime);
+    filter.Q.setValueAtTime(3.2, ctx.currentTime);
+
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    oscMain.connect(filter);
+    oscWhine.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    oscMain.start();
+    oscWhine.start();
+
+    engineRef.current = { oscMain, oscWhine, filter, gain };
+    return engineRef.current;
+  }, []);
+
+  // Live throttle / gas sound reacting smoothly to PWM speed (Auto & Manual)
+  const updateEngine = useCallback(
+    (leftPwm: number, rightPwm: number) => {
+      const ctx = getSfxCtx(false);
+      if (!ctx || ctx.state !== "running") return;
+
+      const avg = (Math.abs(leftPwm) + Math.abs(rightPwm)) / 2;
+      const ratio = Math.min(1, avg / 255);
+      const now = ctx.currentTime;
+
+      if (ratio < 0.03) {
+        if (engineRef.current) {
+          engineRef.current.gain.gain.setTargetAtTime(0.0001, now, 0.08);
+        }
+        return;
+      }
+
+      const eng = ensureEngineNodes(ctx);
+      // Pitch rises smoothly as the car accelerates ("ngegas")
+      const baseFreq = 62 + ratio * 155; // 62 Hz idle -> 217 Hz full gas
+      const whineFreq = 190 + ratio * 520; // subtle EV turbine whine
+      const cutoff = 280 + ratio * 1150;
+      const targetVol = 0.06 + ratio * 0.16;
+
+      eng.oscMain.frequency.setTargetAtTime(baseFreq, now, 0.06);
+      eng.oscWhine.frequency.setTargetAtTime(whineFreq, now, 0.06);
+      eng.filter.frequency.setTargetAtTime(cutoff, now, 0.07);
+      eng.gain.gain.setTargetAtTime(targetVol, now, 0.06);
+    },
+    [getSfxCtx, ensureEngineNodes]
+  );
+
   // --- Sound Effects (SFX) ---
   const playClick = useCallback(() => {
-    const ctx = getSfxCtx();
+    const ctx = getSfxCtx(true);
     if (!ctx) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -47,7 +119,7 @@ export function useCockpitAudio() {
     osc.type = "triangle";
     osc.frequency.setValueAtTime(640, now);
     osc.frequency.exponentialRampToValueAtTime(320, now + 0.045);
-    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.setValueAtTime(0.14, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -55,34 +127,44 @@ export function useCockpitAudio() {
     osc.stop(now + 0.055);
   }, [getSfxCtx]);
 
+  // Throttle punch / brake whoosh when pressing drive buttons
   const playDrive = useCallback(
     (isStop: boolean) => {
-      const ctx = getSfxCtx();
+      const ctx = getSfxCtx(true);
       if (!ctx) return;
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
-      osc.type = "sine";
+
+      osc.type = isStop ? "triangle" : "sawtooth";
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(isStop ? 420 : 950, now);
+
       if (isStop) {
-        osc.frequency.setValueAtTime(280, now);
-        osc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.16);
       } else {
-        osc.frequency.setValueAtTime(260, now);
-        osc.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+        // Initial gas rev punch ("ngeng!")
+        osc.frequency.setValueAtTime(85, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.16);
       }
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
-      osc.connect(gain);
+
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+      osc.connect(filter);
+      filter.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.1);
+      osc.stop(now + 0.19);
     },
     [getSfxCtx]
   );
 
   const playFan = useCallback(
     (on: boolean) => {
-      const ctx = getSfxCtx();
+      const ctx = getSfxCtx(true);
       if (!ctx) return;
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
@@ -90,35 +172,35 @@ export function useCockpitAudio() {
       osc.type = "sawtooth";
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(on ? 900 : 500, now);
+      filter.frequency.setValueAtTime(on ? 1050 : 550, now);
 
       osc.frequency.setValueAtTime(on ? 180 : 480, now);
-      osc.frequency.exponentialRampToValueAtTime(on ? 520 : 150, now + 0.22);
+      osc.frequency.exponentialRampToValueAtTime(on ? 540 : 150, now + 0.24);
 
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
 
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.27);
     },
     [getSfxCtx]
   );
 
   const playSave = useCallback(() => {
-    const ctx = getSfxCtx();
+    const ctx = getSfxCtx(true);
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [587.33, 880.0]; // D5 -> A5 crisp confirmation chime
+    const notes = [587.33, 880.0];
     notes.forEach((freq, i) => {
       const t = now + i * 0.09;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.1, t);
+      gain.gain.setValueAtTime(0.16, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -128,7 +210,7 @@ export function useCockpitAudio() {
   }, [getSfxCtx]);
 
   const playEstop = useCallback(() => {
-    const ctx = getSfxCtx();
+    const ctx = getSfxCtx(true);
     if (!ctx) return;
     const now = ctx.currentTime;
     [0, 0.14].forEach((offset) => {
@@ -138,7 +220,7 @@ export function useCockpitAudio() {
       osc.type = "square";
       osc.frequency.setValueAtTime(220, t);
       osc.frequency.exponentialRampToValueAtTime(110, t + 0.11);
-      gain.gain.setValueAtTime(0.09, t);
+      gain.gain.setValueAtTime(0.16, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -148,7 +230,7 @@ export function useCockpitAudio() {
   }, [getSfxCtx]);
 
   const playFlameAlert = useCallback(() => {
-    const ctx = getSfxCtx();
+    const ctx = getSfxCtx(true);
     if (!ctx) return;
     const now = ctx.currentTime;
     [0, 0.15, 0.3].forEach((offset) => {
@@ -158,7 +240,7 @@ export function useCockpitAudio() {
       osc.type = "triangle";
       osc.frequency.setValueAtTime(980, t);
       osc.frequency.setValueAtTime(740, t + 0.06);
-      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.setValueAtTime(0.18, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -167,7 +249,7 @@ export function useCockpitAudio() {
     });
   }, [getSfxCtx]);
 
-  // --- Background Music (Ambient Night-Drive Synth) ---
+  // --- Background Music (Boosted Night-Drive Synth) ---
   const stopAudio = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -196,15 +278,15 @@ export function useCockpitAudio() {
 
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = "lowpass";
-    padFilter.frequency.setValueAtTime(620, now);
-    padFilter.frequency.exponentialRampToValueAtTime(980, now + barDur * 0.5);
-    padFilter.frequency.exponentialRampToValueAtTime(520, now + barDur);
+    padFilter.frequency.setValueAtTime(820, now);
+    padFilter.frequency.exponentialRampToValueAtTime(1250, now + barDur * 0.5);
+    padFilter.frequency.exponentialRampToValueAtTime(700, now + barDur);
     padFilter.connect(master);
 
     const padGain = ctx.createGain();
     padGain.gain.setValueAtTime(0.0001, now);
-    padGain.gain.linearRampToValueAtTime(0.11, now + 0.35);
-    padGain.gain.setValueAtTime(0.1, now + barDur - 0.4);
+    padGain.gain.linearRampToValueAtTime(0.22, now + 0.3);
+    padGain.gain.setValueAtTime(0.2, now + barDur - 0.35);
     padGain.gain.exponentialRampToValueAtTime(0.0001, now + barDur);
     padGain.connect(padFilter);
 
@@ -227,10 +309,10 @@ export function useCockpitAudio() {
       bOsc.frequency.setValueAtTime(bassFreq, t);
 
       bFilter.type = "lowpass";
-      bFilter.frequency.setValueAtTime(240, t);
+      bFilter.frequency.setValueAtTime(300, t);
 
       bGain.gain.setValueAtTime(0.0001, t);
-      bGain.gain.linearRampToValueAtTime(beat === 0 ? 0.22 : 0.14, t + 0.03);
+      bGain.gain.linearRampToValueAtTime(beat === 0 ? 0.42 : 0.28, t + 0.03);
       bGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
 
       bOsc.connect(bFilter);
@@ -250,7 +332,7 @@ export function useCockpitAudio() {
       aOsc.frequency.setValueAtTime(chord[noteIdx] * 2, t);
 
       aGain.gain.setValueAtTime(0.0001, t);
-      aGain.gain.linearRampToValueAtTime(0.045, t + 0.015);
+      aGain.gain.linearRampToValueAtTime(0.11, t + 0.015);
       aGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
 
       aOsc.connect(aGain);
@@ -272,7 +354,7 @@ export function useCockpitAudio() {
     }
 
     const master = ctx.createGain();
-    master.gain.setValueAtTime(0.32, ctx.currentTime);
+    master.gain.setValueAtTime(0.75, ctx.currentTime);
     master.connect(ctx.destination);
 
     bgmCtxRef.current = ctx;
@@ -310,6 +392,7 @@ export function useCockpitAudio() {
   return {
     playing,
     toggleAudio,
+    updateEngine,
     playClick,
     playDrive,
     playFan,

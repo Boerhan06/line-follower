@@ -38,6 +38,7 @@ export default function CockpitPage() {
   const {
     playing: audioOn,
     toggleAudio,
+    updateEngine,
     playClick,
     playDrive,
     playFan,
@@ -51,6 +52,11 @@ export default function CockpitPage() {
   const [activeCmd, setActiveCmd] = useState<DriveCommand | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const prevFlameRef = useRef<boolean>(false);
+
+  // Suara mesin / gas real-time mengikuti kecepatan PWM motor (mode Auto & Manual)
+  useEffect(() => {
+    updateEngine(telemetry.leftPwm, telemetry.rightPwm);
+  }, [telemetry.leftPwm, telemetry.rightPwm, updateEngine]);
 
   // Bunyikan alarm radar singkat saat sensor api baru mendeteksi api
   useEffect(() => {
