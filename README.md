@@ -1,68 +1,109 @@
-# ESP32-S3 Line Follower + Pemadam Api + Dashboard Vanilla JS
+<div align="center">
 
-Proyek ini berisi firmware **ESP32-S3** (Arduino IDE, tanpa library eksternal tambahan) untuk robot line follower pemadam api, lengkap dengan **dashboard web Vanilla HTML/CSS/JS** dan **simulator lokal Node.js** agar bisa langsung dijalankan dan diuji di komputer sebelum upload ke board.
+<img src="./web-dashboard/src/app/icon.svg" alt="Logo Mobil Elmo" width="84" height="84" />
 
-## Struktur Folder
+# Mobil Elmo
 
-- `firmware/line_follower_esp32s3/` — Sketch Arduino siap upload ke ESP32-S3:
-  - `line_follower_esp32s3.ino` — Loop kontrol 100 Hz (PID line follower, auto-extinguish api, manual watchdog, WebServer REST API)
-  - `config.h` — Konfigurasi pin GPIO, Wi-Fi AP, polaritas sensor, dan parameter default
-  - `motor_tb6612.h` — Driver TB6612FNG untuk 2x motor N20 (kompatibel ESP32 Arduino Core 2.x & 3.x)
-  - `sensors.h` — Pembacaan 5-channel sensor garis IR, sensor api (digital/analog), dan kontrol PWM MOSFET kipas
-  - `dashboard.h` — Versi tertanam (`PROGMEM`) dari dashboard web
-- `dashboard/` — Sumber dashboard web Vanilla HTML/CSS/JS (`index.html`, `styles.css`, `app.js`)
-- `web-dashboard/` — Dashboard utama **Mobil Elmo Cockpit** (Next.js + TypeScript + Tailwind + Framer Motion + Three.js)
-- `docs/` — Dokumentasi terklasifikasi untuk orang awam:
-  - `01-GAMBARAN-UMUM.md` — Pengenalan & analogi cara kerja Mobil Elmo
-  - `02-HARDWARE-DAN-KOMPONEN.md` — Penjelasan 5 kategori hardware & fungsi tiap komponen
-  - `03-FIRMWARE-DAN-PID.md` — Pilihan 3 program ESP32-S3 & cara menyetel PID
-  - `04-PANDUAN-DASHBOARD.md` — Panduan lengkap Dashboard Web Mobil Elmo (3D, Peta, Musik, Kontrol)
-  - `WIRING.md` & `wiring-diagram.svg` — Wiring lengkap mode baterai 7.4V + saklar
-  - `WIRING_TEST_MOTOR.md` & `wiring-test-motor.svg` — Wiring khusus tes motor (USB laptop + baterai 7.4V)
-- `sim-server.js` — Server simulator lokal (Node.js) untuk dashboard ringan
+**Robot Line Follower & Pemadam Api berbasis ESP32-S3 SuperMini dengan Kokpit Web 3D**
 
-## Wiring Pinout ESP32-S3 SuperMini (100% Pin Luar: GPIO 1–13)
+![ESP32-S3](https://img.shields.io/badge/Hardware-ESP32--S3%20SuperMini-18181b?style=flat-square&logo=espressif&logoColor=c8f135)
+![Next.js](https://img.shields.io/badge/Dashboard-Next.js%20%2B%20TypeScript-18181b?style=flat-square&logo=nextdotjs&logoColor=ffffff)
+![Three.js](https://img.shields.io/badge/3D-Three.js-18181b?style=flat-square&logo=threedotjs&logoColor=c8f135)
+![Tailwind CSS](https://img.shields.io/badge/Style-Tailwind%20CSS-18181b?style=flat-square&logo=tailwindcss&logoColor=22d3ee)
+![Framer Motion](https://img.shields.io/badge/Motion-Framer%20Motion-18181b?style=flat-square)
 
-Semua pin menggunakan **pin luar ESP32-S3 SuperMini (`GPIO 1` s/d `GPIO 13`)** tanpa perlu menyolder pad dalam. Pin `STBY` TB6612FNG di-jumper langsung ke `3V3`.
+</div>
 
-| Komponen | Pin Modul | GPIO ESP32-S3 SuperMini | Catatan |
-|---|---|---|---|
-| **TB6612FNG (Motor Kiri N20 A)** | `PWMA` | `GPIO 8` | PWM 20 kHz |
-| **TB6612FNG (Motor Kiri N20 A)** | `AIN1` | `GPIO 9` | Arah motor kiri |
-| **TB6612FNG (Motor Kiri N20 A)** | `AIN2` | `GPIO 10` | Arah motor kiri |
-| **TB6612FNG (Standby)** | `STBY` | **`3V3`** | Jumper langsung ke `VCC`/`3V3` |
-| **TB6612FNG (Motor Kanan N20 B)** | `BIN1` | `GPIO 11` | Arah motor kanan |
-| **TB6612FNG (Motor Kanan N20 B)** | `BIN2` | `GPIO 12` | Arah motor kanan |
-| **TB6612FNG (Motor Kanan N20 B)** | `PWMB` | `GPIO 13` | PWM 20 kHz |
-| **Sensor Garis IR (5 Channel)** | `S1..S5` | `GPIO 1, 2, 3, 4, 5` | Kiri jauh (`S1`) ke kanan jauh (`S5`) |
-| **Sensor Api (Flame Sensor)** | `DO` / `AO` | `GPIO 6` | Default digital `DO` (aktif LOW) |
-| **MOSFET Kipas Pemadam** | `Gate` | `GPIO 7` | Resistor gate 220 ohm + pulldown 10k ohm ke GND + diode flyback |
+---
 
-> **Catatan Daya:** Hubungkan `VM` TB6612FNG dan positif kipas ke suplai baterai (misal LiPo 2S 7.4V atau sesuai rating N20 & kipas), `VCC` logika TB6612FNG ke `3.3V` ESP32-S3, dan pastikan semua **GND disatukan (common ground)**.
+## Fitur Utama
 
-## Cara Menjalankan Simulator Lokal (Di Komputer Ini)
+| Modul | Ringkasan |
+|---|---|
+| **Line Follower PID** | 5-channel sensor garis IR dengan kontrol PID halus (`Kp`, `Ki`, `Kd`, `Base PWM`) dan recovery saat keluar garis. |
+| **Pemadam Api Otomatis** | Sensor api otomatis mengerem kedua motor N20 dan mengaktifkan kipas DC via N-Channel MOSFET dengan cooldown. |
+| **Kokpit Web 3D (Next.js)** | Visualisasi **robot 3D interaktif (Three.js)**, **peta proyeksi perjalanan**, **radial speed gauge**, **backsound & SFX**, serta **Emergency Stop**. |
+| **Tuning PID ke Flash** | Nilai PID bisa diubah langsung dari dashboard dan tersimpan permanen di memori **Flash NVS** ESP32-S3. |
+| **100% Pin Luar SuperMini** | Seluruh kabel memakai pin luar **`GPIO 1` – `GPIO 13`** tanpa menyolder pad bagian dalam. |
 
+---
+
+## Mulai Cepat (Quick Start)
+
+### 1. Jalankan Dashboard Utama — Mobil Elmo Cockpit (Next.js + 3D)
+```bash
+npm run web
+```
+Buka **`http://localhost:3001`** di browser. Bisa langsung dicoba dengan mode **Simulator** atau pindah ke **Wi-Fi** (`192.168.4.1` / IP kustom ESP32-S3).
+
+### 2. Jalankan Dashboard Ringan / Simulator Vanilla JS
 ```bash
 npm start
 ```
+Buka **`http://127.0.0.1:3000`**.
 
-Atau untuk mode auto-reload saat mengedit kode:
-
+### 3. Tes Motor via Kabel USB (Serial Monitor)
 ```bash
-npm run dev
+npm run usb
 ```
 
-Lalu buka browser ke `http://127.0.0.1:3000`.
-Kamu bisa mencoba:
-- Mode **Auto** (simulasi mengikuti garis + tombol **Simulasi Api** untuk menguji rem otomatis dan kipas MOSFET).
-- Mode **Manual** (tahan tombol D-Pad atau tekan `W A S D` / tombol panah, `Spasi` untuk berhenti).
-- Toggle **Kipas MOSFET** + slider daya PWM.
-- Tuning **Kp / Ki / Kd / Base PWM** dan tombol **Berhenti Darurat**.
+---
 
-## Cara Upload ke ESP32-S3 (Arduino IDE)
+## Ringkasan Pinout ESP32-S3 SuperMini (`GPIO 1` – `13`)
 
-1. Buka `firmware/line_follower_esp32s3/line_follower_esp32s3.ino` di **Arduino IDE**.
-2. Pilih Board: **ESP32S3 Dev Module** (pastikan board package `esp32` by Espressif sudah terpasang).
-3. Pilih COM Port ESP32-S3, lalu klik **Upload**.
-4. Setelah aktif, sambungkan HP/Laptop ke Wi-Fi **`LineFollower-S3`** (password: `12345678`).
-5. Buka browser ke **`http://192.168.4.1`**.
+| Kelompok | Komponen | Pin Modul | Pin ESP32-S3 SuperMini |
+|---|---|---|---|
+| **Sensor Garis** | 5-Channel IR (TCRT5000) | `S1` – `S5` | `GPIO 1, 2, 3, 4, 5` |
+| **Sensor Api** | Flame Sensor | `DO` | `GPIO 6` |
+| **Pemadam** | MOSFET Kipas DC | `Gate` (via `220 Ω` + `10k Ω` pulldown) | `GPIO 7` |
+| **Motor Kiri (A)** | TB6612FNG + N20 | `PWMA`, `AIN1`, `AIN2` | `GPIO 8, 9, 10` |
+| **Motor Kanan (B)** | TB6612FNG + N20 | `BIN1`, `BIN2`, `PWMB` | `GPIO 11, 12, 13` |
+| **Driver Enable** | TB6612FNG | `STBY` & `VCC` | `3V3` (jumper langsung) |
+| **Daya** | Baterai LiPo 2S `7.4V` | `+7.4V` -> Saklar -> `VM` & `Buck 5V` -> `5V` | Semua `GND` disatukan (**Common Ground**) |
+
+<details>
+<summary><strong>Lihat Diagram Wiring Lengkap</strong></summary>
+<br />
+<img src="./docs/wiring-diagram.svg" alt="Wiring Diagram ESP32-S3 SuperMini" width="100%" />
+</details>
+
+---
+
+## Struktur Proyek
+
+```text
+line-follower/
+├── web-dashboard/                 # Kokpit Web Utama (Next.js, TypeScript, Tailwind, Framer Motion, Three.js)
+├── dashboard/                     # Dashboard ringan Vanilla HTML/CSS/JS (tertanam di ESP32-S3)
+├── firmware/
+│   ├── line_follower_esp32s3/     # Firmware utama: Wi-Fi AP/WebServer + PID Flash NVS + USB Serial
+│   ├── line_follower_auto/        # Firmware standalone: nyalakan saklar baterai -> langsung jalan
+│   └── test_motor_tb6612/         # Sketch khusus tes arah & kecepatan 2x motor N20
+├── docs/                          # Dokumentasi terklasifikasi & gambar wiring SVG
+├── sim-server.js                  # Server simulator lokal untuk dashboard Vanilla JS
+└── usb-monitor.js                 # Pembuka Serial Monitor USB (COM port)
+```
+
+---
+
+## Dokumentasi Lengkap (Ramah Orang Awam)
+
+Seluruh penjelasan sudah diklasifikasikan di folder `docs/`:
+
+1. **[01 — Gambaran Umum](./docs/01-GAMBARAN-UMUM.md)** : Cara kerja Mobil Elmo dengan analogi sederhana & alur sistem.
+2. **[02 — Hardware & Komponen](./docs/02-HARDWARE-DAN-KOMPONEN.md)** : Fungsi tiap komponen elektronik & peta pin SuperMini.
+3. **[03 — Firmware & Panduan PID](./docs/03-FIRMWARE-DAN-PID.md)** : Pilihan 3 program ESP32-S3 & tabel solusi tuning PID.
+4. **[04 — Panduan Dashboard Web](./docs/04-PANDUAN-DASHBOARD.md)** : Cara memakai Mobil Elmo Cockpit (3D, Peta, Musik, SFX, Wi-Fi).
+5. **[Wiring Lengkap (Baterai + Saklar)](./docs/WIRING.md)** : Skema kabel lengkap mode mandiri ([gambar SVG](./docs/wiring-diagram.svg)).
+6. **[Wiring Tes Motor (USB + 7.4V)](./docs/WIRING_TEST_MOTOR.md)** : Skema aman tes motor di meja ([gambar SVG](./docs/wiring-test-motor.svg)).
+
+---
+
+## Upload ke ESP32-S3 SuperMini (Arduino IDE)
+
+1. Matikan saklar baterai (`OFF`), lalu hubungkan ESP32-S3 SuperMini ke laptop via USB-C.
+2. Buka sketch sesuai kebutuhan:
+   - **Dengan Dashboard Wi-Fi & PID Flash:** `firmware/line_follower_esp32s3/line_follower_esp32s3.ino`
+   - **Langsung Jalan Pakai Saklar (Tanpa Wi-Fi):** `firmware/line_follower_auto/line_follower_auto.ino`
+3. Pilih Board **`ESP32S3 Dev Module`** (aktifkan **`USB CDC On Boot: Enabled`**) dan Port COM, lalu klik **Upload**.
+4. Cabut USB, nyalakan saklar baterai (`ON`). Untuk mode Wi-Fi, sambungkan ke **`LineFollower-S3`** (password: **`12345678`**) lalu buka `http://localhost:3001` atau `http://192.168.4.1`.
