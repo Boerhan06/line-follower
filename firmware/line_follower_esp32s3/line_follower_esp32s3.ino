@@ -41,6 +41,10 @@ int manualSpeed = DEFAULT_BASE_SPEED;
 unsigned long lastManualCmdAt = 0;
 int fanTargetPwm = FAN_AUTO_PWM_PCT;
 
+// USB Serial bridge (kontrol langsung dari web dashboard via kabel USB)
+String serialRxBuf = "";
+unsigned long lastSerialTelemetryAt = 0;
+
 // --- Helper sederhana parsing field dari body JSON datar (tanpa library tambahan) ---
 String extractJsonString(const String& body, const char* key) {
   String pattern = String("\"") + key + "\"";
@@ -109,10 +113,9 @@ void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", DASHBOARD_HTML);
 }
 
-void handleStatus() {
-  sendCorsHeaders();
+String buildStatusJson(const char* devName) {
   String json = "{";
-  json += "\"device\":\"ESP32-S3\",";
+  json += "\"device\":\"" + String(devName) + "\",";
   json += "\"isSimulator\":false,";
   json += "\"mode\":\"" + String(modeToStr(currentMode)) + "\",";
   json += "\"state\":\"" + robotState + "\",";
@@ -134,7 +137,96 @@ void handleStatus() {
   json += "\"pid\":{\"kp\":" + String(kp, 2) + ",\"ki\":" + String(ki, 2) + ",\"kd\":" + String(kd, 2) + "},";
   json += "\"uptimeMs\":" + String(millis());
   json += "}";
-  server.send(200, "application/json", json);
+  return json;
+}
+
+void handleStatus() {
+  sendCorsHeaders();
+  server.send(200, "application/json", buildStatusJson("ESP32-S3 SuperMini"));
+}
+
+void processSerialCommand(String line) {
+  line.trim();
+  if (!line.startsWith("CMD:")) return;
+
+  if (line == "CMD:ESTOP") {
+    currentMode = MODE_IDLE;
+    extinguishing = false;
+    manualCmd = "STOP";
+    motors.brake();
+    sensors.setFan(false, 0);
+    robotState = "DARURAT BERHENTI";
+  } else if (line.startsWith("CMD:MODE:")) {
+    String m = line.substring(9);
+    m.toUpperCase();
+    pidIntegral = 0.0f;
+    pidLastError = 0.0f;
+    extinguishing = false;
+    if (m == "AUTO") {
+      currentMode = MODE_AUTO;
+      robotState = "MENGIKUTI GARIS";
+    } else if (m == "MANUAL") {
+      currentMode = MODE_MANUAL;
+      manualCmd = "STOP";
+      motors.stop();
+      robotState = "KONTROL MANUAL";
+    } else {
+      currentMode = MODE_IDLE;
+      motors.stop();
+      sensors.setFan(false, 0);
+      robotState = "SIAGA";
+    }
+  } else if (line.startsWith("CMD:DRIVE:")) {
+    // Format: CMD:DRIVE:FORWARD:135
+    String rest = line.substring(10);
+    int sep = rest.indexOf(':');
+    String cmd = (sep >= 0) ? rest.substring(0, sep) : rest;
+    cmd.toUpperCase();
+    if (sep >= 0) {
+      manualSpeed = constrain(rest.substring(sep + 1).toInt(), 40, 255);
+    }
+    currentMode = MODE_MANUAL;
+    manualCmd = cmd.length() ? cmd : "STOP";
+    lastManualCmdAt = millis();
+  } else if (line.startsWith("CMD:FAN:")) {
+    // Format: CMD:FAN:1:100
+    String rest = line.substring(8);
+    int sep = rest.indexOf(':');
+    bool on = (rest.substring(0, sep).toInt() != 0);
+    if (sep >= 0) {
+      fanTargetPwm = constrain(rest.substring(sep + 1).toInt(), 0, 100);
+    }
+    sensors.setFan(on, on ? fanTargetPwm : 0);
+  } else if (line.startsWith("CMD:PID:")) {
+    // Format: CMD:PID:kp:ki:kd:baseSpeed
+    String rest = line.substring(8);
+    int p1 = rest.indexOf(':');
+    int p2 = rest.indexOf(':', p1 + 1);
+    int p3 = rest.indexOf(':', p2 + 1);
+    if (p1 > 0 && p2 > p1 && p3 > p2) {
+      kp = constrain(rest.substring(0, p1).toFloat(), 0.0f, 200.0f);
+      ki = constrain(rest.substring(p1 + 1, p2).toFloat(), 0.0f, 50.0f);
+      kd = constrain(rest.substring(p2 + 1, p3).toFloat(), 0.0f, 200.0f);
+      baseSpeed = constrain(rest.substring(p3 + 1).toInt(), 40, 255);
+      pidIntegral = 0.0f;
+    }
+  }
+
+  Serial.println(buildStatusJson("ESP32-S3 (USB)"));
+}
+
+void pollUsbSerial() {
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (serialRxBuf.length() > 0) {
+        processSerialCommand(serialRxBuf);
+        serialRxBuf = "";
+      }
+    } else if (serialRxBuf.length() < 96) {
+      serialRxBuf += c;
+    }
+  }
 }
 
 void handleMode() {
@@ -321,6 +413,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  pollUsbSerial();
 
   unsigned long now = millis();
   if (now - lastControlTick >= 10) { // Loop kontrol 100 Hz
@@ -335,6 +428,14 @@ void loop() {
       runManualControl();
     } else {
       motors.stop();
+    }
+  }
+
+  // Kirim telemetri JSON ke dashboard via USB setiap 150 ms
+  if (now - lastSerialTelemetryAt >= 150) {
+    lastSerialTelemetryAt = now;
+    if (Serial) {
+      Serial.println(buildStatusJson("ESP32-S3 (USB)"));
     }
   }
 }

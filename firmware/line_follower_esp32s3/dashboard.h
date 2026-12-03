@@ -653,6 +653,10 @@ input[type="range"] {
           <button type="button" class="mode-btn" data-mode="MANUAL" aria-pressed="false">Manual</button>
         </div>
 
+        <button type="button" class="btn-secondary" id="usbConnectBtn">
+          Hubungkan USB
+        </button>
+
         <button type="button" class="btn-secondary" id="themeToggle" aria-label="Ganti tema tampilan">
           Gelap
         </button>
@@ -850,6 +854,7 @@ input[type="range"] {
     bannerText: document.getElementById("bannerText"),
     retryBtn: document.getElementById("retryBtn"),
     modeBtns: Array.from(document.querySelectorAll(".mode-btn")),
+    usbConnectBtn: document.getElementById("usbConnectBtn"),
     themeToggle: document.getElementById("themeToggle"),
     estopBtn: document.getElementById("estopBtn"),
     robotStateTag: document.getElementById("robotStateTag"),
@@ -887,7 +892,104 @@ input[type="range"] {
     pidLoaded: false,
     activeCmd: null,
     holdTimer: null,
+    usbConnected: false,
+    usbPort: null,
+    usbWriter: null,
+    usbReader: null,
   };
+
+  // --- Web Serial (Kontrol ESP32-S3 langsung lewat kabel USB dari browser) ---
+  if (!("serial" in navigator)) {
+    els.usbConnectBtn.hidden = true;
+  }
+
+  async function usbWriteLine(line) {
+    if (!state.usbWriter) return;
+    const data = new TextEncoder().encode(line + "\n");
+    await state.usbWriter.write(data);
+  }
+
+  async function readUsbLoop() {
+    let buffer = "";
+    const decoder = new TextDecoder();
+    try {
+      while (state.usbConnected && state.usbReader) {
+        const { value, done } = await state.usbReader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            try {
+              const parsed = JSON.parse(trimmed);
+              renderTelemetry(parsed);
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {
+      if (state.usbConnected) {
+        await disconnectUsb();
+      }
+    }
+  }
+
+  async function connectUsb() {
+    try {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      state.usbPort = port;
+      state.usbWriter = port.writable.getWriter();
+      state.usbReader = port.readable.getReader();
+      state.usbConnected = true;
+      state.pidLoaded = false;
+      els.usbConnectBtn.textContent = "Putus USB";
+      els.connDot.className = "status-dot online";
+      els.connText.textContent = "Terhubung (USB)";
+      els.stateBanner.classList.add("hidden");
+      readUsbLoop();
+    } catch (err) {
+      if (err && err.name !== "NotFoundError") {
+        renderOffline(`USB gagal: ${err.message}`);
+      }
+    }
+  }
+
+  async function disconnectUsb() {
+    state.usbConnected = false;
+    els.usbConnectBtn.textContent = "Hubungkan USB";
+    try {
+      if (state.usbReader) {
+        await state.usbReader.cancel();
+        state.usbReader.releaseLock();
+      }
+    } catch (_) {}
+    try {
+      if (state.usbWriter) {
+        state.usbWriter.releaseLock();
+      }
+    } catch (_) {}
+    try {
+      if (state.usbPort) {
+        await state.usbPort.close();
+      }
+    } catch (_) {}
+    state.usbReader = null;
+    state.usbWriter = null;
+    state.usbPort = null;
+    state.pidLoaded = false;
+    pollStatus();
+  }
+
+  els.usbConnectBtn.addEventListener("click", () => {
+    if (state.usbConnected) {
+      disconnectUsb();
+    } else {
+      connectUsb();
+    }
+  });
 
   // --- Tema Terang / Gelap ---
   function applyTheme(theme) {
@@ -946,7 +1048,11 @@ input[type="range"] {
     state.flameDetected = Boolean(data.flameDetected);
 
     els.connDot.className = "status-dot online";
-    els.connText.textContent = data.isSimulator ? "Terhubung (Simulator)" : "Terhubung";
+    els.connText.textContent = state.usbConnected
+      ? "Terhubung (USB ESP32-S3)"
+      : data.isSimulator
+        ? "Terhubung (Simulator)"
+        : "Terhubung (Wi-Fi)";
     els.stateBanner.classList.add("hidden");
     els.stateBanner.classList.remove("error");
     els.retryBtn.hidden = true;
@@ -1018,6 +1124,7 @@ input[type="range"] {
   }
 
   async function pollStatus() {
+    if (state.usbConnected) return;
     try {
       const data = await apiRequest("/api/status");
       renderTelemetry(data);
@@ -1029,6 +1136,10 @@ input[type="range"] {
   // --- Mode Controls ---
   els.modeBtns.forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (state.usbConnected) {
+        await usbWriteLine(`CMD:MODE:${btn.dataset.mode}`);
+        return;
+      }
       try {
         const data = await apiRequest("/api/mode", "POST", { mode: btn.dataset.mode });
         renderTelemetry(data);
@@ -1041,6 +1152,10 @@ input[type="range"] {
   // --- Emergency Stop ---
   els.estopBtn.addEventListener("click", async () => {
     stopHold();
+    if (state.usbConnected) {
+      await usbWriteLine("CMD:ESTOP");
+      return;
+    }
     try {
       const data = await apiRequest("/api/estop", "POST", {});
       renderTelemetry(data);
@@ -1052,6 +1167,10 @@ input[type="range"] {
   // --- Manual Driving (D-Pad + Keyboard) ---
   async function sendDrive(cmd) {
     const speed = Number(els.speedSlider.value);
+    if (state.usbConnected) {
+      await usbWriteLine(`CMD:DRIVE:${cmd}:${speed}`);
+      return;
+    }
     try {
       const data = await apiRequest("/api/control", "POST", { cmd, speed });
       renderTelemetry(data);
@@ -1156,11 +1275,13 @@ input[type="range"] {
 
   els.fanPwmSlider.addEventListener("change", async () => {
     if (!state.fanOn) return;
+    const pwm = Number(els.fanPwmSlider.value);
+    if (state.usbConnected) {
+      await usbWriteLine(`CMD:FAN:1:${pwm}`);
+      return;
+    }
     try {
-      const data = await apiRequest("/api/fan", "POST", {
-        on: true,
-        pwm: Number(els.fanPwmSlider.value),
-      });
+      const data = await apiRequest("/api/fan", "POST", { on: true, pwm });
       renderTelemetry(data);
     } catch (err) {
       renderOffline(err.message);
@@ -1169,11 +1290,13 @@ input[type="range"] {
 
   els.fanToggle.addEventListener("click", async () => {
     const nextOn = !state.fanOn;
+    const pwm = Number(els.fanPwmSlider.value);
+    if (state.usbConnected) {
+      await usbWriteLine(`CMD:FAN:${nextOn ? 1 : 0}:${nextOn ? pwm : 0}`);
+      return;
+    }
     try {
-      const data = await apiRequest("/api/fan", "POST", {
-        on: nextOn,
-        pwm: Number(els.fanPwmSlider.value),
-      });
+      const data = await apiRequest("/api/fan", "POST", { on: nextOn, pwm });
       renderTelemetry(data);
     } catch (err) {
       renderOffline(err.message);
@@ -1201,6 +1324,14 @@ input[type="range"] {
       kd: Number(els.kdInput.value),
       baseSpeed: Number(els.baseSpeedInput.value),
     };
+    if (state.usbConnected) {
+      await usbWriteLine(`CMD:PID:${payload.kp}:${payload.ki}:${payload.kd}:${payload.baseSpeed}`);
+      els.pidFeedback.textContent = "Tersimpan (USB)";
+      setTimeout(() => {
+        els.pidFeedback.textContent = "";
+      }, 2000);
+      return;
+    }
     try {
       const data = await apiRequest("/api/pid", "POST", payload);
       renderTelemetry(data);
