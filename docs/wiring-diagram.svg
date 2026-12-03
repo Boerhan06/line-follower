@@ -159,9 +159,6 @@
     <circle cx="280" cy="184" r="5" fill="#c084fc"/>
     <text x="266" y="188" text-anchor="end" class="pin-inv">(AIN2) GPIO 10</text>
 
-    <circle cx="280" cy="214" r="5" fill="#ea580c"/>
-    <text x="266" y="218" text-anchor="end" class="pin-inv">(STBY → 3V3)</text>
-
     <circle cx="280" cy="244" r="5" fill="#c084fc"/>
     <text x="266" y="248" text-anchor="end" class="pin-inv">(BIN1) GPIO 11</text>
 
@@ -197,8 +194,8 @@
     <circle cx="0" cy="184" r="4.5" fill="#7c3aed"/>
     <text x="12" y="188" class="pin">AIN2</text>
 
-    <circle cx="0" cy="214" r="4.5" fill="#7c3aed"/>
-    <text x="12" y="218" class="pin">STBY</text>
+    <circle cx="0" cy="214" r="4.5" fill="#ea580c"/>
+    <text x="12" y="218" class="pin">STBY (3.3V)</text>
 
     <circle cx="0" cy="244" r="4.5" fill="#7c3aed"/>
     <text x="12" y="248" class="pin">BIN1</text>
@@ -318,11 +315,12 @@
   <!-- GPIO 10 to MOSFET Gate R1 -->
   <path d="M 470 605 L 434 605 L 434 768 L 540 768" class="w-mos"/>
 
-  <!-- ESP32-S3 GPIO 11..17 to TB6612FNG -->
+  <!-- ESP32-S3 GPIO 8..13 to TB6612FNG + 3.3V jumper from VCC to STBY -->
   <line x1="750" y1="264" x2="865" y2="264" class="w-mot"/>
   <line x1="750" y1="294" x2="865" y2="294" class="w-mot"/>
   <line x1="750" y1="324" x2="865" y2="324" class="w-mot"/>
-  <line x1="750" y1="354" x2="865" y2="354" class="w-mot"/>
+  <path d="M 840 238 L 840 354 L 865 354" class="w-pwr3"/>
+  <circle cx="840" cy="238" r="4" fill="#ea580c"/>
   <line x1="750" y1="384" x2="865" y2="384" class="w-mot"/>
   <line x1="750" y1="414" x2="865" y2="414" class="w-mot"/>
   <line x1="750" y1="444" x2="865" y2="444" class="w-mot"/>
