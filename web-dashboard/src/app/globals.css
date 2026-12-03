@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+:root {
+  --bg-obsidian: #0b0c0e;
+  --surface-card: #16181c;
+  --surface-elevated: #1e2127;
+  --border-subtle: #262a31;
+  --ink-primary: #f4f6f8;
+  --ink-muted: #8b929e;
+  --lime-accent: #c8f135;
+  --lime-dim: #9ec41e;
+  --signal-red: #ef4444;
+  --signal-cyan: #22d3ee;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-obsidian);
+  color: var(--ink-primary);
+  font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+button,
+a[href],
+select,
+label[for],
+input[type="range"] {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lime-accent);
+  outline-offset: 2px;
+}
+
+/* Custom Lime Range Slider matching reference automotive cockpit */
+input[type="range"].lime-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #272b33;
+  outline: none;
+}
+
+input[type="range"].lime-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--lime-accent);
+  border: 3px solid #16181c;
+  box-shadow: 0 0 0 1px rgba(200, 241, 53, 0.55);
+  transition: transform 120ms ease;
+}
+
+input[type="range"].lime-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].lime-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--lime-accent);
+  border: 3px solid #16181c;
+  box-shadow: 0 0 0 1px rgba(200, 241, 53, 0.55);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

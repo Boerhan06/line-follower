@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Preferences.h>
 #include "config.h"
 #include "motor_tb6612.h"
 #include "sensors.h"
@@ -15,16 +16,35 @@ enum RobotMode {
 MotorTB6612 motors;
 RobotSensors sensors;
 WebServer server(80);
+Preferences prefs;
 
 // State robot
 RobotMode currentMode = MODE_IDLE;
 String robotState = "SIAGA";
 
-// Parameter PID & kecepatan (dapat diubah live dari dashboard)
+// Parameter PID & kecepatan (dapat diubah live & disimpan ke Flash NVS)
 float kp = DEFAULT_KP;
 float ki = DEFAULT_KI;
 float kd = DEFAULT_KD;
 int baseSpeed = DEFAULT_BASE_SPEED;
+
+void loadPidFromFlash() {
+  prefs.begin("lf-pid", true);
+  kp = prefs.getFloat("kp", DEFAULT_KP);
+  ki = prefs.getFloat("ki", DEFAULT_KI);
+  kd = prefs.getFloat("kd", DEFAULT_KD);
+  baseSpeed = prefs.getInt("spd", DEFAULT_BASE_SPEED);
+  prefs.end();
+}
+
+void savePidToFlash() {
+  prefs.begin("lf-pid", false);
+  prefs.putFloat("kp", kp);
+  prefs.putFloat("ki", ki);
+  prefs.putFloat("kd", kd);
+  prefs.putInt("spd", baseSpeed);
+  prefs.end();
+}
 
 // PID internal
 float pidIntegral = 0.0f;
@@ -209,6 +229,7 @@ void processSerialCommand(String line) {
       kd = constrain(rest.substring(p2 + 1, p3).toFloat(), 0.0f, 200.0f);
       baseSpeed = constrain(rest.substring(p3 + 1).toInt(), 40, 255);
       pidIntegral = 0.0f;
+      savePidToFlash();
     }
   }
 
@@ -300,6 +321,7 @@ void handlePid() {
   if (extractJsonFloat(body, "kd", v)) kd = constrain(v, 0.0f, 200.0f);
   if (extractJsonFloat(body, "baseSpeed", v)) baseSpeed = constrain((int)v, 40, 255);
   pidIntegral = 0.0f;
+  savePidToFlash();
   handleStatus();
 }
 
@@ -382,6 +404,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
+  loadPidFromFlash();
   motors.begin();
   sensors.begin();
 

@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node sim-server.js",
     "dev": "node --watch sim-server.js",
-    "usb": "node usb-monitor.js"
+    "usb": "node usb-monitor.js",
+    "web": "npm --prefix web-dashboard run dev",
+    "hahay": "next start --port 3001"
   }
 }

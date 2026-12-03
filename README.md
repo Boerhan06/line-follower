@@ -11,8 +11,15 @@ Proyek ini berisi firmware **ESP32-S3** (Arduino IDE, tanpa library eksternal ta
   - `sensors.h` — Pembacaan 5-channel sensor garis IR, sensor api (digital/analog), dan kontrol PWM MOSFET kipas
   - `dashboard.h` — Versi tertanam (`PROGMEM`) dari dashboard web
 - `dashboard/` — Sumber dashboard web Vanilla HTML/CSS/JS (`index.html`, `styles.css`, `app.js`)
-- `docs/WIRING.md` & `docs/wiring-diagram.svg` — Panduan & gambar diagram wiring lengkap
-- `sim-server.js` — Server simulator lokal (Node.js) untuk mencoba dashboard & logika kontrol di PC
+- `web-dashboard/` — Dashboard utama **Mobil Elmo Cockpit** (Next.js + TypeScript + Tailwind + Framer Motion + Three.js)
+- `docs/` — Dokumentasi terklasifikasi untuk orang awam:
+  - `01-GAMBARAN-UMUM.md` — Pengenalan & analogi cara kerja Mobil Elmo
+  - `02-HARDWARE-DAN-KOMPONEN.md` — Penjelasan 5 kategori hardware & fungsi tiap komponen
+  - `03-FIRMWARE-DAN-PID.md` — Pilihan 3 program ESP32-S3 & cara menyetel PID
+  - `04-PANDUAN-DASHBOARD.md` — Panduan lengkap Dashboard Web Mobil Elmo (3D, Peta, Musik, Kontrol)
+  - `WIRING.md` & `wiring-diagram.svg` — Wiring lengkap mode baterai 7.4V + saklar
+  - `WIRING_TEST_MOTOR.md` & `wiring-test-motor.svg` — Wiring khusus tes motor (USB laptop + baterai 7.4V)
+- `sim-server.js` — Server simulator lokal (Node.js) untuk dashboard ringan
 
 ## Wiring Pinout ESP32-S3 SuperMini (100% Pin Luar: GPIO 1–13)
 

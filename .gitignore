@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+web-dashboard/node_modules/
+
+# Next.js build & cache
+web-dashboard/.next/
+web-dashboard/out/
+web-dashboard/next-env.d.ts
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Arduino / ESP32 build artifacts
+firmware/**/build/
+*.bin
+*.elf
+*.map
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/

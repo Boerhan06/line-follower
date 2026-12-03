@@ -1,0 +1,36 @@
+export type RobotMode = "IDLE" | "AUTO" | "MANUAL";
+export type DriveCommand = "FORWARD" | "BACKWARD" | "LEFT" | "RIGHT" | "STOP";
+export type ConnectionSource = "SIMULATOR" | "ESP32";
+export type TrackPreset = "NONE" | "OVAL" | "FIGURE8";
+
+export interface PidConfig {
+  kp: number;
+  ki: number;
+  kd: number;
+}
+
+export interface RobotTelemetry {
+  device: string;
+  isSimulator: boolean;
+  mode: RobotMode;
+  state: string;
+  lineSensors: [number, number, number, number, number];
+  lineDetected: boolean;
+  lineError: number;
+  flameDetected: boolean;
+  flameRaw: number;
+  fanOn: boolean;
+  fanPwm: number;
+  leftPwm: number;
+  rightPwm: number;
+  baseSpeed: number;
+  pid: PidConfig;
+  uptimeMs: number;
+}
+
+export interface TrailPoint {
+  x: number;
+  y: number;
+  heading: number;
+  severity: "normal" | "turn" | "alert";
+}
