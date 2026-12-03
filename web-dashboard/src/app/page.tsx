@@ -41,6 +41,7 @@ export default function CockpitPage() {
     setBgmVolume,
     toggleAudio,
     updateEngine,
+    updateFanSound,
     playClick,
     playDrive,
     playFan,
@@ -59,6 +60,11 @@ export default function CockpitPage() {
   useEffect(() => {
     updateEngine(telemetry.leftPwm, telemetry.rightPwm);
   }, [telemetry.leftPwm, telemetry.rightPwm, updateEngine]);
+
+  // Suara tiupan angin kipas 4010 real-time saat kipas aktif (manual / pemadam api)
+  useEffect(() => {
+    updateFanSound(telemetry.fanOn, telemetry.fanPwm);
+  }, [telemetry.fanOn, telemetry.fanPwm, updateFanSound]);
 
   // Bunyikan alarm radar singkat saat sensor api baru mendeteksi api
   useEffect(() => {

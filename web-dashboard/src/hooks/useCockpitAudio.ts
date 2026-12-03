@@ -42,6 +42,12 @@ export function useCockpitAudio() {
     filter: BiquadFilterNode;
     gain: GainNode;
   } | null>(null);
+  const fanRef = useRef<{
+    noise: AudioBufferSourceNode;
+    hum: OscillatorNode;
+    bandpass: BiquadFilterNode;
+    gain: GainNode;
+  } | null>(null);
 
   const getSfxCtx = useCallback((createIfMissing = true): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -122,6 +128,72 @@ export function useCockpitAudio() {
       eng.gain.gain.setTargetAtTime(targetVol, now, 0.06);
     },
     [getSfxCtx, ensureEngineNodes]
+  );
+
+  const ensureFanNodes = useCallback((ctx: AudioContext) => {
+    if (fanRef.current) return fanRef.current;
+
+    // 2-second seamless white noise buffer for realistic fan airflow whoosh
+    const bufferSize = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = "bandpass";
+    bandpass.frequency.setValueAtTime(900, ctx.currentTime);
+    bandpass.Q.setValueAtTime(1.1, ctx.currentTime);
+
+    const hum = ctx.createOscillator();
+    hum.type = "triangle";
+    hum.frequency.setValueAtTime(220, ctx.currentTime);
+
+    const humGain = ctx.createGain();
+    humGain.gain.setValueAtTime(0.14, ctx.currentTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    noise.connect(bandpass);
+    bandpass.connect(gain);
+    hum.connect(humGain);
+    humGain.connect(gain);
+    gain.connect(ctx.destination);
+
+    noise.start();
+    hum.start();
+
+    fanRef.current = { noise, hum, bandpass, gain };
+    return fanRef.current;
+  }, []);
+
+  // Live continuous cooling fan airflow sound reacting to fanOn & fanPwm (0..100%)
+  const updateFanSound = useCallback(
+    (fanOn: boolean, fanPwm: number) => {
+      const ctx = getSfxCtx(false);
+      if (!ctx || ctx.state !== "running") return;
+
+      const now = ctx.currentTime;
+      if (!fanOn || fanPwm <= 0) {
+        if (fanRef.current) {
+          fanRef.current.gain.gain.setTargetAtTime(0.0001, now, 0.14);
+        }
+        return;
+      }
+
+      const ratio = Math.min(1, Math.max(0.2, fanPwm / 100));
+      const f = ensureFanNodes(ctx);
+      f.bandpass.frequency.setTargetAtTime(620 + ratio * 1050, now, 0.12);
+      f.hum.frequency.setTargetAtTime(150 + ratio * 210, now, 0.12);
+      f.gain.gain.setTargetAtTime(0.07 + ratio * 0.14, now, 0.12);
+    },
+    [getSfxCtx, ensureFanNodes]
   );
 
   // --- Sound Effects (SFX) ---
@@ -410,6 +482,7 @@ export function useCockpitAudio() {
     setBgmVolume,
     toggleAudio,
     updateEngine,
+    updateFanSound,
     playClick,
     playDrive,
     playFan,
