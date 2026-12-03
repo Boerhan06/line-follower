@@ -6,6 +6,7 @@ import type { RobotTelemetry, TrackPreset, TrailPoint } from "@/types/robot";
 interface TrajectoryMapProps {
   telemetry: RobotTelemetry;
   trail: TrailPoint[];
+  heading: number;
   distanceMeters: number;
   runSeconds: number;
   onReset: () => void;
@@ -20,6 +21,7 @@ function formatDuration(sec: number): string {
 export function TrajectoryMap({
   telemetry,
   trail,
+  heading,
   distanceMeters,
   runSeconds,
   onReset,
@@ -27,6 +29,9 @@ export function TrajectoryMap({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [preset, setPreset] = useState<TrackPreset>("OVAL");
   const [zoom, setZoom] = useState<number>(65); // pixels per meter
+
+  // Normalized compass angle in degrees (0 deg = straight up / North)
+  const headingDeg = Math.round((((heading + Math.PI / 2) * 180) / Math.PI % 360 + 360) % 360);
 
   // Determine navigation direction hint
   const directionLabel = telemetry.flameDetected
@@ -163,7 +168,7 @@ export function TrajectoryMap({
     ctx.arc(0, 0, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.rotate(latest.heading + Math.PI / 2);
+    ctx.rotate(heading + Math.PI / 2);
     ctx.fillStyle = "#0b0c0e";
     ctx.beginPath();
     ctx.moveTo(0, -6.5);
@@ -173,7 +178,7 @@ export function TrajectoryMap({
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-  }, [trail, preset, zoom, telemetry.flameDetected]);
+  }, [trail, heading, preset, zoom, telemetry.flameDetected]);
 
   return (
     <section
@@ -203,7 +208,9 @@ export function TrajectoryMap({
             <h2 id="trajectoryHeading" className="text-xl font-bold tracking-tight tabular-nums">
               {distanceMeters.toFixed(2)} m
             </h2>
-            <p className="text-xs text-[#8b929e]">{directionLabel}</p>
+            <p className="text-xs text-[#8b929e] tabular-nums">
+              {directionLabel} · {headingDeg}°
+            </p>
           </div>
         </div>
 

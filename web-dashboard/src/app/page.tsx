@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useRobotTelemetry } from "@/hooks/useRobotTelemetry";
 import { useCockpitAudio } from "@/hooks/useCockpitAudio";
+import { useGamepadControl } from "@/hooks/useGamepadControl";
 import { Robot3DStage } from "@/components/Robot3DStage";
 import { TrajectoryMap } from "@/components/TrajectoryMap";
 import { PidTuningCard } from "@/components/PidTuningCard";
@@ -23,6 +24,7 @@ export default function CockpitPage() {
     latencyMs,
     telemetry,
     trail,
+    heading,
     distanceMeters,
     runSeconds,
     resetTrajectory,
@@ -65,6 +67,40 @@ export default function CockpitPage() {
   useEffect(() => {
     updateFanSound(telemetry.fanOn, telemetry.fanPwm);
   }, [telemetry.fanOn, telemetry.fanPwm, updateFanSound]);
+
+  // Kendali Stick PlayStation (PS4 / PS5 / PS3 / USB Gamepad)
+  const { gamepadConnected } = useGamepadControl({
+    manualSpeed,
+    currentMode: telemetry.mode,
+    fanOn: telemetry.fanOn,
+    onDrive: (cmd, spd) => {
+      if (cmd !== activeCmd) playDrive(cmd === "STOP");
+      setActiveCmd(cmd === "STOP" ? null : cmd);
+      sendDrive(cmd, spd);
+    },
+    onModeCycle: (nextMode) => {
+      playClick();
+      setMode(nextMode);
+    },
+    onToggleFan: () => {
+      const next = !telemetry.fanOn;
+      playFan(next);
+      setFan(next, 100);
+    },
+    onEstop: () => {
+      playEstop();
+      triggerEstop();
+    },
+    onResetMap: () => {
+      playClick();
+      resetTrajectory();
+    },
+    onToggleMusic: toggleAudio,
+    onAdjustSpeed: (delta) => {
+      playClick();
+      setManualSpeed((s) => Math.max(60, Math.min(255, s + delta)));
+    },
+  });
 
   // Bunyikan alarm radar singkat saat sensor api baru mendeteksi api
   useEffect(() => {
@@ -193,6 +229,11 @@ export default function CockpitPage() {
                         : `${espIp} · ${latencyMs}ms`
                       : "Terputus"}
                 </span>
+                {gamepadConnected && (
+                  <span className="rounded-md bg-[#c8f135]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#c8f135]">
+                    Stick PS
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -377,6 +418,7 @@ export default function CockpitPage() {
             <TrajectoryMap
               telemetry={telemetry}
               trail={trail}
+              heading={heading}
               distanceMeters={distanceMeters}
               runSeconds={runSeconds}
               onReset={() => {

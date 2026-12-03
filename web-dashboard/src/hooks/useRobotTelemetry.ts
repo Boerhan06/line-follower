@@ -45,6 +45,7 @@ export function useRobotTelemetry() {
   const [trail, setTrail] = useState<TrailPoint[]>([
     { x: 0, y: 0, heading: -Math.PI / 2, severity: "normal" },
   ]);
+  const [heading, setHeading] = useState<number>(-Math.PI / 2);
   const [distanceMeters, setDistanceMeters] = useState<number>(0);
   const [runSeconds, setRunSeconds] = useState<number>(0);
 
@@ -104,6 +105,9 @@ export function useRobotTelemetry() {
       poseRef.current.x = nextX;
       poseRef.current.y = nextY;
       poseRef.current.heading = nextHeading;
+      if (Math.abs(omega) > 0.01) {
+        setHeading(nextHeading);
+      }
 
       const stepDist = Math.hypot(nextX - prevX, nextY - prevY);
       if (stepDist > 0.008) {
@@ -133,6 +137,7 @@ export function useRobotTelemetry() {
     };
     setDistanceMeters(0);
     setRunSeconds(0);
+    setHeading(-Math.PI / 2);
     setTrail([{ x: 0, y: 0, heading: -Math.PI / 2, severity: "normal" }]);
   }, []);
 
@@ -393,6 +398,7 @@ export function useRobotTelemetry() {
     latencyMs,
     telemetry,
     trail,
+    heading,
     distanceMeters,
     runSeconds,
     resetTrajectory,

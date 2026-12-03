@@ -94,8 +94,9 @@ Seluruh penjelasan sudah diklasifikasikan di folder `docs/`:
 2. **[02 — Hardware & Komponen](./docs/02-HARDWARE-DAN-KOMPONEN.md)** : Fungsi tiap komponen elektronik & peta pin SuperMini.
 3. **[03 — Firmware & Panduan PID](./docs/03-FIRMWARE-DAN-PID.md)** : Pilihan 3 program ESP32-S3 & tabel solusi tuning PID.
 4. **[04 — Panduan Dashboard Web](./docs/04-PANDUAN-DASHBOARD.md)** : Cara memakai Mobil Elmo Cockpit (3D, Peta, Musik, SFX, Wi-Fi).
-5. **[Wiring Lengkap (Baterai + Saklar)](./docs/WIRING.md)** : Skema kabel lengkap mode mandiri ([gambar SVG](./docs/wiring-diagram.svg)).
-6. **[Wiring Tes Motor (USB + 7.4V)](./docs/WIRING_TEST_MOTOR.md)** : Skema aman tes motor di meja ([gambar SVG](./docs/wiring-test-motor.svg)).
+5. **[Panduan Stick PlayStation (PS3/PS4/PS5)](./docs/stick.md)** : Peta tombol lengkap untuk mengendalikan Mobil Elmo pakai Stick PS.
+6. **[Wiring Lengkap (Baterai + Saklar)](./docs/WIRING.md)** : Skema kabel lengkap mode mandiri ([gambar SVG](./docs/wiring-diagram.svg)).
+7. **[Wiring Tes Motor (USB + 7.4V)](./docs/WIRING_TEST_MOTOR.md)** : Skema aman tes motor di meja ([gambar SVG](./docs/wiring-test-motor.svg)).
 
 ---
 
