@@ -72,18 +72,20 @@ flowchart LR
 | `AO1`, `AO2` | **Motor N20 Kiri** | Tukar kabel jika arah putaran terbalik |
 | `BO1`, `BO2` | **Motor N20 Kanan** | Tukar kabel jika arah putaran terbalik |
 
-### C. Sensor Api & Kipas MOSFET (`GPIO 6` – `GPIO 7`, Opsional)
+### C. Sensor Api & Kipas MOSFET (`GPIO 6` – `GPIO 7`, Langsung 7.4V Tanpa Step-Up)
 
 > Jika kamu **belum memasang** sensor api dan kipas, firmware [line_follower_auto.ino](../firmware/line_follower_auto/line_follower_auto.ino) **tetap aman langsung jalan** sebagai line follower (karena `GPIO 6` menggunakan `INPUT_PULLUP` sehingga tidak memicu deteksi api palsu).
+
+![Detail Wiring MOSFET dan Kipas 4010](./wiring-mosfet-kipas.svg)
 
 | Komponen | Pin | Sambung ke | Keterangan |
 |---|---|---|---|
 | **Sensor Api** | `VCC` / `GND` | `3V3` / `GND` Bersama | Wajib 3.3V |
 | **Sensor Api** | `DO` | **`GPIO 6`** | Aktif `LOW` saat ada api |
-| **MOSFET Kipas** | `Gate (G)` | **`GPIO 7`** via Resistor `220 Ω` | Plus Resistor pulldown `10k Ω` dari `Gate` ke `GND` |
-| **MOSFET Kipas** | `Source (S)` | `GND` Bersama | Jalur negatif |
-| **MOSFET Kipas** | `Drain (D)` | Kabel `(-)` Kipas | Low-side switch |
-| **Kipas DC** | Kabel `(+)` | `+7.4V` (atau `+5V` Buck jika kipas 5V) | Pasang **Diode Flyback** (`1N5819`/`1N4007`) paralel kipas: garis putih/katoda ke `(+)` kipas |
+| **MOSFET Kipas** | **Kaki Kiri — Gate (`G`)** | **`GPIO 7`** via Resistor `220 Ω` | Plus Resistor pulldown `10k Ω` dari `Gate` ke `GND` |
+| **MOSFET Kipas** | **Kaki Tengah — Drain (`D`)** | Kabel **Hitam `(-)`** Kipas 4010 | Low-side switch (memutus jalur negatif kipas) |
+| **MOSFET Kipas** | **Kaki Kanan — Source (`S`)** | `GND` Bersama & `(-)` Baterai | Jalur negatif |
+| **Kipas 4010** | Kabel **Merah `(+)`** | **`+7.4V` Baterai** (setelah Saklar, tanpa step-up) | Pasang **Dioda** (`1N4007`/`1N5819`) paralel kipas: **garis putih/katoda** ke kabel **Merah `(+)`**, sisi hitam ke kabel **Hitam `(-)`/Drain** |
 
 ---
 

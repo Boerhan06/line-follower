@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #faf9f5; }
+      .title { font-size: 21px; font-weight: 700; fill: #18181b; }
+      .sub { font-size: 13px; fill: #52525b; }
+      .card { fill: #ffffff; stroke: #27272a; stroke-width: 2; rx: 12; }
+      .esp { fill: #18181b; stroke: #09090b; stroke-width: 2.5; rx: 12; }
+      .bat { fill: #fef2f2; stroke: #dc2626; stroke-width: 2; rx: 12; }
+      .fan { fill: #f0fdfa; stroke: #0f766e; stroke-width: 2; rx: 12; }
+      .note { fill: #fefce8; stroke: #ca8a04; stroke-width: 1.8; rx: 10; }
+      .head { font-size: 15px; font-weight: 700; fill: #18181b; }
+      .head-inv { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .small { font-size: 12px; fill: #52525b; }
+      .small-inv { font-size: 11.5px; fill: #a1a1aa; }
+      .pin { font-size: 12.5px; font-weight: 700; font-family: Consolas, ui-monospace, monospace; fill: #18181b; }
+      .pin-inv { font-size: 12.5px; font-weight: 700; font-family: Consolas, ui-monospace, monospace; fill: #f4f4f5; }
+      .w-red { fill: none; stroke: #dc2626; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+      .w-blk { fill: none; stroke: #18181b; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+      .w-grn { fill: none; stroke: #15803d; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+      .w-blu { fill: none; stroke: #2563eb; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+      .leg { fill: #a1a1aa; stroke: #52525b; stroke-width: 1.5; }
+      .txt { font-size: 12.5px; fill: #27272a; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="620" class="bg"/>
+
+  <!-- Header -->
+  <text x="32" y="38" class="title">Detail Wiring MOSFET + Kipas 4010 (Langsung Baterai 7.4V, Tanpa Step-Up)</text>
+  <text x="32" y="60" class="sub">Tampilan fisik kaki MOSFET (G - D - S) tampak depan agar mudah disolder dan tidak terbalik</text>
+
+  <!-- ==================== 1. ESP32-S3 SUPERMINI (LEFT) ==================== -->
+  <g transform="translate(32, 160)">
+    <rect width="185" height="230" class="esp"/>
+    <text x="92" y="34" text-anchor="middle" class="head-inv">ESP32-S3</text>
+    <text x="92" y="52" text-anchor="middle" class="small-inv">SuperMini</text>
+    <line x1="16" y1="66" x2="169" y2="66" stroke="#3f3f46"/>
+
+    <circle cx="185" cy="110" r="6" fill="#4ade80"/>
+    <text x="170" y="114" text-anchor="end" class="pin-inv">GPIO 7</text>
+
+    <circle cx="185" cy="195" r="6" fill="#a1a1aa"/>
+    <text x="170" y="199" text-anchor="end" class="pin-inv">GND</text>
+  </g>
+
+  <!-- ==================== 2. RESISTOR R1 (220 OHM) ==================== -->
+  <g transform="translate(275, 250)">
+    <rect width="102" height="40" fill="#fffbeb" stroke="#d97706" stroke-width="2" rx="8"/>
+    <text x="51" y="25" text-anchor="middle" class="pin">R1: 220 Ω</text>
+    <text x="51" y="-8" text-anchor="middle" class="small">Pengaman Gate</text>
+  </g>
+
+  <!-- ==================== 3. RESISTOR R2 (10k OHM PULLDOWN) ==================== -->
+  <g transform="translate(390, 315)">
+    <rect width="98" height="38" fill="#f4f4f5" stroke="#52525b" stroke-width="1.8" rx="8"/>
+    <text x="49" y="24" text-anchor="middle" class="pin">R2: 10k Ω</text>
+    <text x="49" y="54" text-anchor="middle" class="small">Pulldown ke GND</text>
+  </g>
+
+  <!-- ==================== 4. PHYSICAL MOSFET TO-220 (CENTER) ==================== -->
+  <g transform="translate(500, 125)">
+    <!-- Metal Tab -->
+    <rect x="30" y="0" width="130" height="36" fill="#d4d4d8" stroke="#52525b" stroke-width="2" rx="4"/>
+    <circle cx="95" cy="18" r="9" fill="#faf9f5" stroke="#52525b" stroke-width="2"/>
+
+    <!-- Black Plastic Body -->
+    <rect x="25" y="36" width="140" height="92" fill="#27272a" stroke="#09090b" stroke-width="2" rx="4"/>
+    <text x="95" y="66" text-anchor="middle" class="head-inv">N-MOSFET</text>
+    <text x="95" y="86" text-anchor="middle" class="small-inv">IRLZ44N / IRL540N</text>
+    <text x="95" y="106" text-anchor="middle" class="small-inv">(Tulisan menghadap kamu)</text>
+
+    <!-- 3 Physical Legs: G (left), D (middle), S (right) -->
+    <rect x="46" y="128" width="12" height="58" class="leg"/>
+    <rect x="89" y="128" width="12" height="58" class="leg"/>
+    <rect x="132" y="128" width="12" height="58" class="leg"/>
+
+    <!-- Pin Badges -->
+    <rect x="33" y="186" width="38" height="24" fill="#15803d" rx="5"/>
+    <text x="52" y="203" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">G</text>
+    <text x="52" y="224" text-anchor="middle" class="small">Kiri</text>
+
+    <rect x="76" y="186" width="38" height="24" fill="#2563eb" rx="5"/>
+    <text x="95" y="203" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">D</text>
+    <text x="95" y="224" text-anchor="middle" class="small">Tengah</text>
+
+    <rect x="119" y="186" width="38" height="24" fill="#18181b" rx="5"/>
+    <text x="138" y="203" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">S</text>
+    <text x="138" y="224" text-anchor="middle" class="small">Kanan</text>
+  </g>
+
+  <!-- ==================== 5. FLYBACK DIODE (PHYSICAL) ==================== -->
+  <g transform="translate(748, 175)">
+    <text x="48" y="-12" text-anchor="middle" class="small" font-weight="700">Dioda 1N4007 / 1N5819</text>
+    <!-- Body -->
+    <rect x="30" y="22" width="36" height="82" fill="#18181b" stroke="#09090b" stroke-width="2" rx="4"/>
+    <!-- Silver/White Cathode Band at TOP (+ side) -->
+    <rect x="30" y="30" width="36" height="14" fill="#e4e4e7"/>
+    <text x="80" y="42" class="small" font-weight="700">← Garis Putih (Katoda)</text>
+    <text x="80" y="57" class="small">Sambung ke Merah (+7.4V)</text>
+    <text x="80" y="96" class="small">← Sisi Hitam (Anoda)</text>
+    <text x="80" y="111" class="small">Sambung ke Hitam (Drain)</text>
+    <!-- Leads -->
+    <line x1="48" y1="0" x2="48" y2="22" stroke="#71717a" stroke-width="3.5"/>
+    <line x1="48" y1="104" x2="48" y2="132" stroke="#71717a" stroke-width="3.5"/>
+  </g>
+
+  <!-- ==================== 6. KIPAS 4010 (TOP RIGHT) ==================== -->
+  <g transform="translate(918, 130)">
+    <rect width="170" height="180" class="fan"/>
+    <circle cx="85" cy="76" r="48" fill="#18181b" stroke="#0f766e" stroke-width="3"/>
+    <circle cx="85" cy="76" r="18" fill="#f4f4f5"/>
+    <text x="85" y="80" text-anchor="middle" font-size="10" font-weight="700" fill="#18181b">4010</text>
+    <text x="85" y="144" text-anchor="middle" class="head">Kipas 4010</text>
+    <text x="85" y="162" text-anchor="middle" class="small">12V 0.1A (Langsung 7.4V)</text>
+
+    <!-- Terminals on left edge -->
+    <circle cx="0" cy="45" r="6" fill="#dc2626"/>
+    <text x="12" y="49" class="pin">Merah (+)</text>
+
+    <circle cx="0" cy="177" r="6" fill="#2563eb"/>
+    <text x="12" y="172" class="pin">Hitam (-)</text>
+  </g>
+
+  <!-- ==================== 7. BATERAI 7.4V (BOTTOM RIGHT) ==================== -->
+  <g transform="translate(880, 365)">
+    <rect width="208" height="108" class="bat"/>
+    <text x="16" y="28" class="head">Baterai LiPo 2S (7.4V)</text>
+    <text x="16" y="46" class="small">Setelah Saklar Utama (ON/OFF)</text>
+
+    <circle cx="0" cy="72" r="6" fill="#dc2626"/>
+    <text x="14" y="76" class="pin">(+) +7.4V (Merah)</text>
+
+    <circle cx="0" cy="96" r="6" fill="#18181b"/>
+    <text x="14" y="100" class="pin">(-) GND (Hitam)</text>
+  </g>
+
+  <!-- ==================== WIRES ==================== -->
+  <!-- GPIO 7 -> R1 -> MOSFET Gate (G) -->
+  <line x1="217" y1="270" x2="275" y2="270" class="w-grn"/>
+  <path d="M 377 270 L 439 270 L 439 295 L 552 295 L 552 311" class="w-grn"/>
+  <circle cx="439" cy="270" r="4.5" fill="#15803d"/>
+
+  <!-- R2 Pulldown: Gate junction -> R2 -> Common GND bus -->
+  <line x1="439" y1="270" x2="439" y2="315" class="w-blk"/>
+  <line x1="439" y1="353" x2="439" y2="461" class="w-blk"/>
+  <circle cx="439" cy="461" r="4.5" fill="#18181b"/>
+
+  <!-- Common GND Bus: ESP32 GND -> R2 -> MOSFET Source (S) -> Battery (-) -->
+  <path d="M 217 355 L 250 355 L 250 461 L 880 461" class="w-blk"/>
+  <path d="M 638 335 L 638 461" class="w-blk"/>
+  <circle cx="638" cy="461" r="4.5" fill="#18181b"/>
+
+  <!-- MOSFET Drain (D) -> Diode Anode -> Fan Black (-) -->
+  <path d="M 595 335 L 595 385 L 796 385 L 796 307 L 918 307" class="w-blu"/>
+  <circle cx="796" cy="307" r="4.5" fill="#2563eb"/>
+
+  <!-- Battery (+) +7.4V -> Diode Cathode (White Stripe) -> Fan Red (+) -->
+  <path d="M 880 437 L 854 437 L 854 115 L 796 115 L 796 175" class="w-red"/>
+  <path d="M 854 115 L 892 115 L 892 175 L 918 175" class="w-red"/>
+  <circle cx="854" cy="115" r="4.5" fill="#dc2626"/>
+
+  <!-- ==================== STEP-BY-STEP GUIDE (BOTTOM) ==================== -->
+  <g transform="translate(32, 495)">
+    <rect width="1056" height="100" class="note"/>
+    <text x="18" y="26" class="head">Urutan Pemasangan (4 Langkah Singkat)</text>
+    <text x="18" y="50" class="txt">1. Kaki KIRI MOSFET (G) ← Resistor 220 Ω ← GPIO 7 ESP32-S3, lalu pasang Resistor 10k Ω dari kaki G ke GND.</text>
+    <text x="18" y="70" class="txt">2. Kaki TENGAH MOSFET (D) → sambung ke Kabel HITAM (-) Kipas 4010.   |   3. Kaki KANAN MOSFET (S) → sambung ke GND Bersama &amp; (-) Baterai.</text>
+    <text x="18" y="90" class="txt">4. Kabel MERAH (+) Kipas 4010 → langsung ke (+) Baterai 7.4V. Pasang Dioda paralel di kabel kipas (garis putih menghadap kabel Merah +7.4V).</text>
+  </g>
+</svg>
