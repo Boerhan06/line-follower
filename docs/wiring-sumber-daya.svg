@@ -110,19 +110,21 @@
 
   <!-- C. ESP32-S3 SuperMini 5V -->
   <g transform="translate(865, 272)">
-    <rect width="260" height="92" class="esp"/>
-    <text x="18" y="28" class="head-inv">C. ESP32-S3 SuperMini</text>
-    <text x="18" y="50" class="pin-inv">Pin 5V ← OUT+ (5.0V Buck)</text>
-    <text x="18" y="72" class="small-inv">Pin 3V3 → Sensor IR, Api, VCC+STBY</text>
-    <circle cx="0" cy="36" r="6" fill="#ea580c"/>
+    <rect width="268" height="100" class="esp"/>
+    <text x="18" y="25" class="head-inv">C. ESP32-S3 SuperMini</text>
+    <circle cx="0" cy="44" r="6" fill="#ea580c"/>
+    <text x="18" y="48" class="pin-inv">Pin 5V  ← OUT+ (5.0V)</text>
     <circle cx="0" cy="68" r="6" fill="#a1a1aa"/>
+    <text x="18" y="72" class="pin-inv">Pin GND ← OUT- (GND)</text>
+    <text x="18" y="90" class="small-inv">Pin 3V3 → Sensor IR, Api, VCC+STBY</text>
   </g>
 
   <!-- D. Bus Common GND -->
-  <g transform="translate(865, 386)">
-    <rect width="260" height="72" class="dest"/>
-    <text x="18" y="28" class="head">D. Bus Common GND</text>
-    <text x="18" y="50" class="small">Satukan GND: Baterai, Buck, ESP, TB6612, MOSFET, Sensor</text>
+  <g transform="translate(865, 388)">
+    <rect width="268" height="72" class="dest"/>
+    <text x="18" y="26" class="head">D. Bus Common GND</text>
+    <text x="18" y="46" class="small">Satukan semua GND: Baterai, Buck,</text>
+    <text x="18" y="62" class="small">ESP32-S3, TB6612, MOSFET, &amp; Sensor</text>
     <circle cx="0" cy="36" r="6" fill="#18181b"/>
   </g>
 
@@ -141,17 +143,17 @@
   <text x="494" y="120" class="pin" fill="#dc2626">+7.4V Langsung (Setelah Saklar)</text>
 
   <!-- Buck OUT+ (5.0V) -> ESP32-S3 Pin 5V -->
-  <path d="M 775 275 L 820 275 L 820 308 L 865 308" class="w-5v"/>
+  <path d="M 775 275 L 820 275 L 820 316 L 865 316" class="w-5v"/>
   <text x="782" y="266" font-size="11.5" font-weight="700" fill="#c2410c">+5.0V</text>
 
   <!-- Common GND Bus: Battery (-) -> Buck IN- -> Buck OUT- -> ESP GND & Bus GND -->
   <path d="M 222 339 L 530 339" class="w-gnd"/>
-  <path d="M 482 339 L 482 422 L 865 422" class="w-gnd"/>
+  <path d="M 482 339 L 482 424 L 865 424" class="w-gnd"/>
   <circle cx="482" cy="339" r="5.5" fill="#18181b"/>
   <path d="M 775 339 L 865 339" class="w-gnd"/>
-  <path d="M 820 339 L 820 422" class="w-gnd"/>
+  <path d="M 820 339 L 820 424" class="w-gnd"/>
   <circle cx="820" cy="339" r="4.5" fill="#18181b"/>
-  <circle cx="820" cy="422" r="4.5" fill="#18181b"/>
+  <circle cx="820" cy="424" r="4.5" fill="#18181b"/>
 
   <!-- ==================== CHECKLIST (BOTTOM) ==================== -->
   <g transform="translate(32, 492)">

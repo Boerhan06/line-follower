@@ -10,6 +10,7 @@ import { TrajectoryMap } from "@/components/TrajectoryMap";
 import { PidTuningCard } from "@/components/PidTuningCard";
 import { SensorsFanCard } from "@/components/SensorsFanCard";
 import { SpeedGaugeCluster } from "@/components/SpeedGaugeCluster";
+import { PidStabilityChart } from "@/components/PidStabilityChart";
 import type { DriveCommand, RobotMode } from "@/types/robot";
 
 export default function CockpitPage() {
@@ -587,6 +588,9 @@ export default function CockpitPage() {
             <SpeedGaugeCluster leftPwm={telemetry.leftPwm} rightPwm={telemetry.rightPwm} />
           </div>
         </motion.div>
+
+        {/* Bottom Full-Width PID Stability Chart */}
+        <PidStabilityChart telemetry={telemetry} />
       </main>
     </div>
   );
