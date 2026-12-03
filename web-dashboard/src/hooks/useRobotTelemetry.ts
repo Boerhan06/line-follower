@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ConnectionSource,
   DriveCommand,
+  LogEntry,
+  LogLevel,
   PidConfig,
   RobotMode,
   RobotTelemetry,
@@ -48,6 +50,29 @@ export function useRobotTelemetry() {
   const [heading, setHeading] = useState<number>(-Math.PI / 2);
   const [distanceMeters, setDistanceMeters] = useState<number>(0);
   const [runSeconds, setRunSeconds] = useState<number>(0);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const logSeqRef = useRef<number>(1);
+  const lastErrLogRef = useRef<string>("");
+  const wasConnectedRef = useRef<boolean>(false);
+
+  const addLog = useCallback((level: LogLevel, message: string) => {
+    const now = new Date();
+    const time = now.toLocaleTimeString("id-ID", {
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    setLogs((prev) => {
+      const next: LogEntry[] = [{ id: logSeqRef.current++, time, level, message }, ...prev];
+      return next.length > 80 ? next.slice(0, 80) : next;
+    });
+  }, []);
+
+  const clearLogs = useCallback(() => {
+    setLogs([]);
+    lastErrLogRef.current = "";
+  }, []);
 
   // Internal physics state for built-in Simulator & Dead-Reckoning Trajectory
   const simRef = useRef({
@@ -142,11 +167,14 @@ export function useRobotTelemetry() {
   }, []);
 
   const espBaseUrl = `http://${espIp.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+  const pollBusyRef = useRef<boolean>(false);
 
   const espFetch = useCallback(
     async (path: string, method: "GET" | "POST" = "GET", payload?: object) => {
+      if (method === "GET" && pollBusyRef.current) return null;
+      if (method === "GET") pollBusyRef.current = true;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1600);
+      const timer = setTimeout(() => controller.abort(), 2200);
       const t0 = performance.now();
       try {
         const res = await fetch(`${espBaseUrl}${path}`, {
@@ -158,6 +186,11 @@ export function useRobotTelemetry() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as RobotTelemetry;
         setLatencyMs(Math.round(performance.now() - t0));
+        if (!wasConnectedRef.current) {
+          wasConnectedRef.current = true;
+          lastErrLogRef.current = "";
+          addLog("OK", `Terhubung ke ESP32-S3 (${espBaseUrl})`);
+        }
         setConnected(true);
         setErrorMsg(null);
         setTelemetry(data);
@@ -165,14 +198,21 @@ export function useRobotTelemetry() {
         return data;
       } catch (err) {
         const msg = err instanceof Error ? (err.name === "AbortError" ? "Timeout" : err.message) : "Gagal terhubung";
+        wasConnectedRef.current = false;
         setConnected(false);
+        const fullErr = `Gagal menghubungi ${espBaseUrl}${path} (${msg}) — cek Wi-Fi LineFollower-S3 atau tegangan baterai`;
         setErrorMsg(`Tidak bisa menghubungi ESP32-S3 di ${espBaseUrl} (${msg}). Pastikan Wi-Fi tersambung.`);
+        if (lastErrLogRef.current !== fullErr) {
+          lastErrLogRef.current = fullErr;
+          addLog("ERROR", fullErr);
+        }
         return null;
       } finally {
         clearTimeout(timer);
+        if (method === "GET") pollBusyRef.current = false;
       }
     },
-    [espBaseUrl, updateDeadReckoning]
+    [espBaseUrl, updateDeadReckoning, addLog]
   );
 
   // Main Polling / Simulation Loop
@@ -182,7 +222,7 @@ export function useRobotTelemetry() {
       espFetch("/api/status").finally(() => setLoading(false));
       const id = setInterval(() => {
         espFetch("/api/status");
-      }, 150);
+      }, 250);
       return () => clearInterval(id);
     }
 
@@ -300,7 +340,8 @@ export function useRobotTelemetry() {
   const setMode = useCallback(
     async (mode: RobotMode) => {
       if (source === "ESP32") {
-        await espFetch("/api/mode", "POST", { mode });
+        const res = await espFetch("/api/mode", "POST", { mode });
+        if (res) addLog("INFO", `Mode ESP32 diubah ke ${mode}`);
         return;
       }
       simRef.current.mode = mode;
@@ -315,14 +356,18 @@ export function useRobotTelemetry() {
       } else {
         simRef.current.state = "MENGIKUTI GARIS";
       }
+      addLog("INFO", `Mode Simulator diubah ke ${mode}`);
     },
-    [source, espFetch]
+    [source, espFetch, addLog]
   );
 
   const sendDrive = useCallback(
     async (cmd: DriveCommand, speed: number) => {
       if (source === "ESP32") {
-        await espFetch("/api/control", "POST", { cmd, speed });
+        const res = await espFetch("/api/control", "POST", { cmd, speed });
+        if (res && cmd !== "STOP") {
+          addLog("OK", `Kirim ${cmd} (PWM ${speed}) -> respon L:${res.leftPwm} R:${res.rightPwm}`);
+        }
         return;
       }
       simRef.current.mode = "MANUAL";
@@ -330,27 +375,34 @@ export function useRobotTelemetry() {
       simRef.current.manualSpeed = clamp(Math.round(speed), 40, 255);
       simRef.current.lastManualAt = Date.now();
     },
-    [source, espFetch]
+    [source, espFetch, addLog]
   );
 
   const setFan = useCallback(
     async (on: boolean, pwm: number) => {
       if (source === "ESP32") {
-        await espFetch("/api/fan", "POST", { on, pwm });
+        const res = await espFetch("/api/fan", "POST", { on, pwm });
+        if (res) addLog("INFO", `Kipas ESP32 ${on ? `ON (${pwm}%)` : "OFF"}`);
         return;
       }
       simRef.current.fanTargetPwm = clamp(Math.round(pwm), 0, 100);
       simRef.current.fanOn = on && simRef.current.fanTargetPwm > 0;
       simRef.current.fanPwm = simRef.current.fanOn ? simRef.current.fanTargetPwm : 0;
+      addLog("INFO", `Kipas Simulator ${on ? `ON (${pwm}%)` : "OFF"}`);
     },
-    [source, espFetch]
+    [source, espFetch, addLog]
   );
 
   const savePid = useCallback(
     async (pid: PidConfig, baseSpeed: number) => {
       if (source === "ESP32") {
         const res = await espFetch("/api/pid", "POST", { ...pid, baseSpeed });
-        return res !== null;
+        if (res) {
+          addLog("OK", `PID disimpan ke Flash (Kp:${pid.kp} Ki:${pid.ki} Kd:${pid.kd} PWM:${baseSpeed})`);
+          return true;
+        }
+        addLog("ERROR", "Gagal menyimpan PID ke ESP32-S3");
+        return false;
       }
       simRef.current.pid = {
         kp: clamp(pid.kp, 0, 200),
@@ -358,14 +410,16 @@ export function useRobotTelemetry() {
         kd: clamp(pid.kd, 0, 200),
       };
       simRef.current.baseSpeed = clamp(Math.round(baseSpeed), 40, 255);
+      addLog("OK", `PID Simulator diperbarui (Kp:${pid.kp} Ki:${pid.ki} Kd:${pid.kd} PWM:${baseSpeed})`);
       return true;
     },
-    [source, espFetch]
+    [source, espFetch, addLog]
   );
 
   const triggerEstop = useCallback(async () => {
     if (source === "ESP32") {
       await espFetch("/api/estop", "POST", {});
+      addLog("WARN", "Emergency Stop dikirim ke ESP32-S3");
       return;
     }
     simRef.current.mode = "IDLE";
@@ -374,7 +428,8 @@ export function useRobotTelemetry() {
     simRef.current.fanOn = false;
     simRef.current.fanPwm = 0;
     simRef.current.state = "DARURAT BERHENTI";
-  }, [source, espFetch]);
+    addLog("WARN", "Emergency Stop diaktifkan (Simulator)");
+  }, [source, espFetch, addLog]);
 
   const toggleSimFlame = useCallback(() => {
     simRef.current.flameDetected = !simRef.current.flameDetected;
@@ -409,5 +464,8 @@ export function useRobotTelemetry() {
     triggerEstop,
     toggleSimFlame,
     retryConnect,
+    logs,
+    addLog,
+    clearLogs,
   };
 }

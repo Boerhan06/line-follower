@@ -7,13 +7,14 @@ class RobotSensors {
 public:
   void begin() {
     for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
-      pinMode(LINE_SENSOR_PINS[i], INPUT);
+      pinMode(LINE_SENSOR_PINS[i], LINE_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
     }
 
     if (FLAME_USE_ANALOG) {
       analogReadResolution(12);
     } else {
-      pinMode(PIN_FLAME_SENSOR, INPUT);
+      // INPUT_PULLUP mencegah deteksi api palsu saat sensor api belum dipasang
+      pinMode(PIN_FLAME_SENSOR, FLAME_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
     }
 
     // Pastikan MOSFET gate dimulai dalam keadaan LOW (kipas mati)

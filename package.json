@@ -8,6 +8,10 @@
     "dev": "node --watch sim-server.js",
     "usb": "node usb-monitor.js",
     "web": "npm --prefix web-dashboard run dev",
+    "upload": "node upload-esp.js usb",
+    "upload:wifi": "node upload-esp.js wifi",
+    "upload:auto": "node upload-esp.js auto",
+    "build:bin": "node upload-esp.js bin",
     "hahay": "next start --port 3001"
   }
 }

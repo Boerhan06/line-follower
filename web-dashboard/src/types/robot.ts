@@ -34,3 +34,12 @@ export interface TrailPoint {
   heading: number;
   severity: "normal" | "turn" | "alert";
 }
+
+export type LogLevel = "INFO" | "OK" | "WARN" | "ERROR";
+
+export interface LogEntry {
+  id: number;
+  time: string;
+  level: LogLevel;
+  message: string;
+}

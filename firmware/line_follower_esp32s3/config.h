@@ -60,4 +60,4 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define DEFAULT_KI          0.0f
 #define DEFAULT_KD          18.0f
 #define DEFAULT_BASE_SPEED  135     // 0..255 (aman untuk N20)
-#define MANUAL_WATCHDOG_MS  600     // Auto-stop motor jika tidak ada perintah manual
+#define MANUAL_WATCHDOG_MS  1200    // Auto-stop motor jika tidak ada perintah manual

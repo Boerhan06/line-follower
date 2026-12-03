@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { useRobotTelemetry } from "@/hooks/useRobotTelemetry";
 import { useCockpitAudio } from "@/hooks/useCockpitAudio";
@@ -11,6 +12,7 @@ import { PidTuningCard } from "@/components/PidTuningCard";
 import { SensorsFanCard } from "@/components/SensorsFanCard";
 import { SpeedGaugeCluster } from "@/components/SpeedGaugeCluster";
 import { PidStabilityChart } from "@/components/PidStabilityChart";
+import { LogCard } from "@/components/LogCard";
 import type { DriveCommand, RobotMode } from "@/types/robot";
 
 export default function CockpitPage() {
@@ -36,6 +38,9 @@ export default function CockpitPage() {
     triggerEstop,
     toggleSimFlame,
     retryConnect,
+    logs,
+    addLog,
+    clearLogs,
   } = useRobotTelemetry();
 
   const {
@@ -103,13 +108,16 @@ export default function CockpitPage() {
     },
   });
 
-  // Bunyikan alarm radar singkat saat sensor api baru mendeteksi api
+  // Bunyikan alarm radar singkat & catat log saat sensor api baru mendeteksi api
   useEffect(() => {
     if (telemetry.flameDetected && !prevFlameRef.current) {
       playFlameAlert();
+      addLog("WARN", "Sensor api mendeteksi nyala api (atau pin sensor belum terpasang)");
+    } else if (!telemetry.flameDetected && prevFlameRef.current) {
+      addLog("OK", "Sensor api kembali aman");
     }
     prevFlameRef.current = telemetry.flameDetected;
-  }, [telemetry.flameDetected, playFlameAlert]);
+  }, [telemetry.flameDetected, playFlameAlert, addLog]);
 
   const stopHold = useCallback(() => {
     if (holdTimerRef.current) {
@@ -311,6 +319,13 @@ export default function CockpitPage() {
                 </div>
               )}
             </div>
+
+            <Link
+              href="/ota"
+              className="inline-flex min-h-[38px] items-center rounded-full border border-[#262a31] bg-[#16181c] px-3.5 text-xs font-semibold text-[#d4d8e0] transition hover:border-[#c8f135] hover:text-white"
+            >
+              OTA
+            </Link>
 
             <button
               type="button"
@@ -591,6 +606,9 @@ export default function CockpitPage() {
 
         {/* Bottom Full-Width PID Stability Chart */}
         <PidStabilityChart telemetry={telemetry} />
+
+        {/* Real-time Diagnostic Log Card */}
+        <LogCard logs={logs} onClear={clearLogs} />
       </main>
     </div>
   );

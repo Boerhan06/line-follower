@@ -2,6 +2,8 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Preferences.h>
+#include <ArduinoOTA.h>
+#include <Update.h>
 #include "config.h"
 #include "motor_tb6612.h"
 #include "sensors.h"
@@ -410,6 +412,8 @@ void setup() {
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL);
+  // Turunkan daya pancar Wi-Fi ke 11 dBm (tetap kuat 10-15m, ESP32-S3 jauh lebih adem & hemat baterai)
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   Serial.println();
   Serial.println("=== ESP32-S3 Line Follower + Pemadam Api ===");
   Serial.print("Wi-Fi AP  : "); Serial.println(WIFI_AP_SSID);
@@ -429,12 +433,79 @@ void setup() {
   server.on("/api/fan", HTTP_OPTIONS, handleOptions);
   server.on("/api/pid", HTTP_OPTIONS, handleOptions);
   server.on("/api/estop", HTTP_OPTIONS, handleOptions);
+  server.on("/api/ota", HTTP_OPTIONS, handleOptions);
+
+  // Halaman OTA ringan bawaan ESP32 (http://192.168.4.1/update)
+  server.on("/update", HTTP_GET, []() {
+    server.send(200, "text/html; charset=utf-8",
+      "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<title>OTA Mobil Elmo</title><style>body{font-family:system-ui;background:#0b0c0e;color:#f4f6f8;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}"
+      "form{background:#16181c;border:1px solid #262a31;border-radius:18px;padding:24px;width:320px}h1{font-size:18px;margin:0 0 12px}input[type=file]{width:100%;margin:12px 0;color:#8b929e}"
+      "button{width:100%;padding:10px;border:0;border-radius:10px;background:#c8f135;color:#0b0c0e;font-weight:700;cursor:pointer}</style></head>"
+      "<body><form method='POST' action='/api/ota' enctype='multipart/form-data'><h1>Update Firmware Mobil Elmo</h1>"
+      "<input type='file' name='firmware' accept='.bin' required><button type='submit'>Upload Firmware (.bin)</button></form></body></html>");
+  });
+
+  // Endpoint Web OTA (POST /api/ota) untuk Next.js /ota maupun /update
+  server.on("/api/ota", HTTP_POST,
+    []() {
+      sendCorsHeaders();
+      bool ok = !Update.hasError();
+      server.send(ok ? 200 : 500, "application/json",
+        ok ? "{\"ok\":true,\"message\":\"Firmware berhasil di-upload. Restarting...\"}"
+           : "{\"ok\":false,\"message\":\"Gagal menulis firmware OTA.\"}");
+      if (ok) {
+        delay(500);
+        ESP.restart();
+      }
+    },
+    []() {
+      HTTPUpload& upload = server.upload();
+      if (upload.status == UPLOAD_FILE_START) {
+        currentMode = MODE_IDLE;
+        motors.brake();
+        sensors.setFan(false, 0);
+        robotState = "UPDATE OTA";
+        Serial.printf("Web OTA Start: %s\n", upload.filename.c_str());
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+          Update.printError(Serial);
+        }
+      } else if (upload.status == UPLOAD_FILE_WRITE) {
+        if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+          Update.printError(Serial);
+        }
+      } else if (upload.status == UPLOAD_FILE_END) {
+        if (Update.end(true)) {
+          Serial.printf("Web OTA Sukses: %u bytes\n", upload.totalSize);
+        } else {
+          Update.printError(Serial);
+        }
+      }
+    }
+  );
 
   server.begin();
+
+  // --- Wi-Fi OTA (Upload firmware nirkabel dari Arduino IDE) ---
+  ArduinoOTA.setHostname("Mobil-Elmo");
+  ArduinoOTA.setPassword("12345678");
+  ArduinoOTA.onStart([]() {
+    currentMode = MODE_IDLE;
+    motors.brake();
+    sensors.setFan(false, 0);
+    robotState = "UPDATE OTA";
+    Serial.println("Memulai update firmware via Wi-Fi (OTA)...");
+  });
+  ArduinoOTA.onEnd([]() {
+    Serial.println("\nOTA selesai! Restart ESP32-S3...");
+  });
+  ArduinoOTA.begin();
+
   lastControlTick = millis();
 }
 
 void loop() {
+  ArduinoOTA.handle();
   server.handleClient();
   pollUsbSerial();
 
@@ -461,4 +532,6 @@ void loop() {
       Serial.println(buildStatusJson("ESP32-S3 (USB)"));
     }
   }
+
+  delay(1); // Istirahat ringan 1ms agar CPU lebih adem tanpa mengganggu loop PID 10ms
 }
