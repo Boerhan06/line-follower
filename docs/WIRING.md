@@ -20,6 +20,8 @@ Panduan wiring ini dibuat khusus agar robot **langsung berjalan otomatis begitu 
 
 Dengan rangkaian ini, **1 saklar utama** langsung menghidupkan ESP32-S3 SuperMini, driver motor TB6612FNG, 5 sensor garis, sensor api, dan kipas sekaligus.
 
+![Detail Wiring Sumber Daya Baterai 7.4V, Saklar, dan Buck 5V](./wiring-sumber-daya.svg)
+
 ```mermaid
 flowchart LR
   BAT["Baterai LiPo 2S 7.4V (+)"] --> SW["Saklar Utama ON/OFF"]
