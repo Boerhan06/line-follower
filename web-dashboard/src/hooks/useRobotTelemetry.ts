@@ -25,6 +25,7 @@ const INITIAL_TELEMETRY: RobotTelemetry = {
   lineEnabled: true,
   lineActiveLow: true,
   lineSensitivity: 50,
+  lineThreshold: 550,
   lineCalibrating: false,
   lineMask: [1, 1, 1, 1, 1],
   lineDetected: true,
@@ -104,6 +105,7 @@ export function useRobotTelemetry() {
     lineEnabled: true,
     lineActiveLow: true,
     lineSensitivity: 50,
+    lineThreshold: 550,
     lineCalEndAt: 0,
     lineMask: [1, 1, 1, 1, 1] as [number, number, number, number, number],
     flameDetected: false,
@@ -492,6 +494,7 @@ export function useRobotTelemetry() {
         lineEnabled: s.lineEnabled,
         lineActiveLow: s.lineActiveLow,
         lineSensitivity: s.lineSensitivity,
+        lineThreshold: s.lineThreshold,
         lineCalibrating: isSimCalibrating,
         lineMask: [...s.lineMask] as [number, number, number, number, number],
         lineDetected: true,
@@ -615,14 +618,16 @@ export function useRobotTelemetry() {
   const updateLineConfig = useCallback(
     async (cfg: LineConfig) => {
       const sens = cfg.sensitivity ?? 50;
+      const thr = cfg.threshold;
       if (source === "ESP32") {
-        const res = await espFetch("/api/line-config", "POST", { ...cfg, sensitivity: sens });
+        const payload = thr !== undefined ? { ...cfg, sensitivity: sens, threshold: thr } : { ...cfg, sensitivity: sens };
+        const res = await espFetch("/api/line-config", "POST", payload);
         if (res) {
           addLog(
             "OK",
             "LINE",
             `Konfigurasi sensor garis disimpan ke Flash`,
-            `Aktif: ${cfg.enabled ? "ON" : "OFF"} | ${cfg.activeLow ? "Garis Hitam" : "Garis Putih"} | Sensitivitas: ${sens}% | Mask: [${cfg.mask.join(",")}]`
+            `Aktif: ${cfg.enabled ? "ON" : "OFF"} | ${cfg.activeLow ? "Hitam (<Thr)" : "Putih (>Thr)"} | Threshold: ${res.lineThreshold ?? thr ?? "-"} | Mask: [${cfg.mask.join(",")}]`
           );
         }
         return;
@@ -630,11 +635,12 @@ export function useRobotTelemetry() {
       simRef.current.lineEnabled = cfg.enabled;
       simRef.current.lineActiveLow = cfg.activeLow;
       simRef.current.lineSensitivity = sens;
+      if (thr !== undefined) simRef.current.lineThreshold = thr;
       simRef.current.lineMask = [...cfg.mask] as [number, number, number, number, number];
       addLog(
         "INFO",
         "SIM",
-        `Sensor garis ${cfg.enabled ? "Aktif" : "Mati"} (${cfg.activeLow ? "Garis Hitam" : "Garis Putih"}, ${sens}%)`,
+        `Sensor garis ${cfg.enabled ? "Aktif" : "Mati"} (${cfg.activeLow ? "Hitam" : "Putih"}, Thr ${simRef.current.lineThreshold})`,
         `Mask: [${cfg.mask.join(",")}]`
       );
     },

@@ -41,6 +41,7 @@ void loadPidFromFlash() {
   bool lLow = prefs.getBool("lLow", LINE_ACTIVE_LOW);
   uint8_t lMaskBits = prefs.getUChar("lMask", 0x1F);
   int lSens = prefs.getInt("lSens", 50);
+  int lThr = prefs.getInt("lThr", 0);
 
   int mins[LINE_SENSOR_COUNT];
   int maxs[LINE_SENSOR_COUNT];
@@ -57,7 +58,7 @@ void loadPidFromFlash() {
   for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
     maskArr[i] = (lMaskBits & (1 << i)) ? 1 : 0;
   }
-  sensors.setLineConfig(lEn, lLow, maskArr, lSens);
+  sensors.setLineConfig(lEn, lLow, maskArr, lSens, lThr);
   sensors.setCalibrationBounds(mins, maxs);
 }
 
@@ -80,6 +81,7 @@ void saveLineConfigToFlash() {
   prefs.putBool("lLow", sensors.lineActiveLow());
   prefs.putUChar("lMask", bits);
   prefs.putInt("lSens", sensors.sensitivityPct());
+  prefs.putInt("lThr", sensors.manualThreshold());
   for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
     char kMin[8], kMax[8];
     snprintf(kMin, sizeof(kMin), "cMin%d", i);
@@ -207,6 +209,7 @@ String buildStatusJson(const char* devName) {
   json += "\"lineEnabled\":" + String(sensors.lineEnabled() ? "true" : "false") + ",";
   json += "\"lineActiveLow\":" + String(sensors.lineActiveLow() ? "true" : "false") + ",";
   json += "\"lineSensitivity\":" + String(sensors.sensitivityPct()) + ",";
+  json += "\"lineThreshold\":" + String(sensors.activeThreshold()) + ",";
   json += "\"lineCalibrating\":" + String(sensors.isCalibrating() ? "true" : "false") + ",";
   json += "\"lineMask\":[" +
           String(sensors.lineMaskAt(0)) + "," +
@@ -407,12 +410,14 @@ void handleLineConfig() {
   bool enabled = sensors.lineEnabled();
   bool activeLow = sensors.lineActiveLow();
   float sensF = (float)sensors.sensitivityPct();
+  float thrF = -1.0f;
   uint8_t mask[LINE_SENSOR_COUNT];
   for (int i = 0; i < LINE_SENSOR_COUNT; i++) mask[i] = sensors.lineMaskAt(i);
 
   extractJsonBool(body, "enabled", enabled);
   extractJsonBool(body, "activeLow", activeLow);
   extractJsonFloat(body, "sensitivity", sensF);
+  bool hasThr = extractJsonFloat(body, "threshold", thrF);
 
   // Parse array "mask":[1,1,1,1,1]
   int mIdx = body.indexOf("\"mask\"");
@@ -433,7 +438,7 @@ void handleLineConfig() {
     }
   }
 
-  sensors.setLineConfig(enabled, activeLow, mask, (int)sensF);
+  sensors.setLineConfig(enabled, activeLow, mask, (int)sensF, hasThr ? (int)thrF : -1);
   saveLineConfigToFlash();
   handleStatus();
 }

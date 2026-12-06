@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { LineConfig, RobotTelemetry } from "@/types/robot";
 
@@ -20,12 +20,32 @@ export function SensorsFanCard({
   onToggleSimFlame,
 }: SensorsFanCardProps) {
   const [fanSlider, setFanSlider] = useState<number>(100);
+  const [thrDraft, setThrDraft] = useState<number>(telemetry.lineThreshold ?? 550);
+  const [draggingThr, setDraggingThr] = useState<boolean>(false);
 
   const lineEnabled = telemetry.lineEnabled ?? true;
   const lineActiveLow = telemetry.lineActiveLow ?? true;
   const lineSensitivity = telemetry.lineSensitivity ?? 50;
+  const lineThreshold = telemetry.lineThreshold ?? 550;
   const lineCalibrating = Boolean(telemetry.lineCalibrating);
   const lineMask: [number, number, number, number, number] = telemetry.lineMask ?? [1, 1, 1, 1, 1];
+
+  useEffect(() => {
+    if (!draggingThr) {
+      setThrDraft(lineThreshold);
+    }
+  }, [lineThreshold, draggingThr]);
+
+  function commitThreshold(val: number) {
+    setDraggingThr(false);
+    onLineConfigChange({
+      enabled: lineEnabled,
+      activeLow: lineActiveLow,
+      mask: lineMask,
+      sensitivity: lineSensitivity,
+      threshold: val,
+    });
+  }
 
   function toggleChannel(idx: number) {
     const nextMask = [...lineMask] as [number, number, number, number, number];
@@ -143,30 +163,28 @@ export function SensorsFanCard({
         </motion.button>
       </div>
 
-      {/* Line Sensitivity 5% - 95% */}
+      {/* Direct ADC Threshold 100 - 3800 (commits on release to avoid flooding ESP32 Wi-Fi) */}
       <div className="mb-4 flex items-center gap-2.5">
-        <label htmlFor="lineSensRange" className="text-[11px] text-[#8b929e]">
-          Sensitivitas
+        <label htmlFor="lineThrRange" className="text-[11px] text-[#8b929e]">
+          Threshold
         </label>
         <input
-          id="lineSensRange"
+          id="lineThrRange"
           type="range"
-          min={10}
-          max={90}
-          step={5}
-          value={lineSensitivity}
-          onChange={(e) =>
-            onLineConfigChange({
-              enabled: lineEnabled,
-              activeLow: lineActiveLow,
-              mask: lineMask,
-              sensitivity: Number(e.target.value),
-            })
-          }
+          min={100}
+          max={3800}
+          step={25}
+          value={thrDraft}
+          onPointerDown={() => setDraggingThr(true)}
+          onChange={(e) => setThrDraft(Number(e.target.value))}
+          onPointerUp={() => commitThreshold(thrDraft)}
+          onTouchEnd={() => commitThreshold(thrDraft)}
+          onKeyUp={() => commitThreshold(thrDraft)}
+          onBlur={() => draggingThr && commitThreshold(thrDraft)}
           className="lime-slider"
         />
-        <span className="w-8 text-right font-mono text-xs text-[#c8f135] tabular-nums">
-          {lineSensitivity}%
+        <span className="w-10 text-right font-mono text-xs text-[#c8f135] tabular-nums">
+          {thrDraft}
         </span>
       </div>
 

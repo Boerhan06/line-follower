@@ -14,6 +14,7 @@ export interface LineConfig {
   activeLow: boolean;
   mask: [number, number, number, number, number];
   sensitivity?: number;
+  threshold?: number;
 }
 
 export interface RobotTelemetry {
@@ -26,6 +27,7 @@ export interface RobotTelemetry {
   lineEnabled?: boolean;
   lineActiveLow?: boolean;
   lineSensitivity?: number;
+  lineThreshold?: number;
   lineCalibrating?: boolean;
   lineMask?: [number, number, number, number, number];
   lineDetected: boolean;

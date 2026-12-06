@@ -53,6 +53,7 @@ public:
       }
       if ((long)(millis() - calEndAt_) >= 0) {
         calibrating_ = false;
+        manualThreshold_ = 0; // Gunakan ambang batas hasil kalibrasi per sensor
         // Pastikan rentang valid jika ada sensor yang tidak sempat menyentuh garis
         for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
           if (calMax_[i] - calMin_[i] < 250) {
@@ -74,11 +75,13 @@ public:
           continue;
         }
 
-        // Hitung ambang batas berdasarkan hasil kalibrasi + slider sensitivitas (0..100%)
+        // Hitung ambang batas: pakai manualThreshold jika diset dari dashboard, atau hasil kalibrasi per sensor
         int span = calMax_[i] - calMin_[i];
-        int thresh = (span >= 250)
-                         ? (calMin_[i] + (span * sensitivityPct_) / 100)
-                         : ((4095 * sensitivityPct_) / 100);
+        int thresh = (manualThreshold_ > 0)
+                         ? manualThreshold_
+                         : ((span >= 250)
+                                ? (calMin_[i] + (span * sensitivityPct_) / 100)
+                                : ((4095 * sensitivityPct_) / 100));
 
         bool onLine = lineActiveLow_ ? (raw < thresh) : (raw > thresh);
         lineState_[i] = onLine ? 1 : 0;
@@ -113,10 +116,13 @@ public:
     return justFinishedCal;
   }
 
-  void setLineConfig(bool enabled, bool activeLow, const uint8_t mask[LINE_SENSOR_COUNT], int sensPct) {
+  void setLineConfig(bool enabled, bool activeLow, const uint8_t mask[LINE_SENSOR_COUNT], int sensPct, int manualThresh = -1) {
     lineEnabled_ = enabled;
     lineActiveLow_ = activeLow;
     sensitivityPct_ = constrain(sensPct, 5, 95);
+    if (manualThresh >= 0) {
+      manualThreshold_ = (manualThresh == 0) ? 0 : constrain(manualThresh, 50, 3950);
+    }
     for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
       lineMask_[i] = mask[i] ? 1 : 0;
       pinMode(LINE_SENSOR_PINS[i], lineActiveLow_ ? INPUT_PULLUP : INPUT_PULLDOWN);
@@ -160,6 +166,16 @@ public:
   bool lineActiveLow() const { return lineActiveLow_; }
   bool isCalibrating() const { return calibrating_; }
   int sensitivityPct() const { return sensitivityPct_; }
+  int manualThreshold() const { return manualThreshold_; }
+  int activeThreshold() const {
+    if (manualThreshold_ > 0) return manualThreshold_;
+    long sum = 0;
+    for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+      int span = calMax_[i] - calMin_[i];
+      sum += (span >= 250) ? (calMin_[i] + (span * sensitivityPct_) / 100) : ((4095 * sensitivityPct_) / 100);
+    }
+    return (int)(sum / LINE_SENSOR_COUNT);
+  }
   bool lineDetected() const { return lineDetected_; }
   float lineError() const { return lineError_; }
   bool flameDetected() const { return flameDetected_; }
@@ -176,6 +192,7 @@ private:
   bool lineEnabled_ = true;
   bool lineActiveLow_ = LINE_ACTIVE_LOW;
   int sensitivityPct_ = 50;
+  int manualThreshold_ = 0;
   bool calibrating_ = false;
   unsigned long calEndAt_ = 0;
   bool lineDetected_ = false;
