@@ -101,6 +101,7 @@ float pidIntegral = 0.0f;
 float pidLastError = 0.0f;
 unsigned long lastControlTick = 0;
 unsigned long lineLostSince = 0;
+bool wasLineLost = false;
 
 // Pemadaman api otomatis
 bool extinguishing = false;
@@ -499,23 +500,42 @@ void runAutoControl(float dt) {
     return;
   }
 
-  // Jika garis hitam hilang / habis -> putar di tempat (pivot) ke arah terakhir garis terlihat!
+  // Jika garis hitam hilang / tikungan patah -> cepat putar ke arah sisi terakhir garis (Kiri / Kanan)!
   if (!sensors.lineDetected()) {
-    if (lineLostSince == 0) lineLostSince = millis();
-    if (millis() - lineLostSince >= LINE_LOST_SPIN_MS) {
+    unsigned long nowMs = millis();
+    if (lineLostSince == 0) lineLostSince = nowMs;
+    unsigned long lostElapsed = nowMs - lineLostSince;
+
+    if (lostElapsed >= LINE_LOST_SPIN_MS) {
+      wasLineLost = true;
       pidIntegral = 0.0f;
-      int spin = constrain((int)(baseSpeed * 0.85f), 95, LINE_SEARCH_SPEED);
-      if (sensors.lineError() >= 0.0f) {
-        // Garis terakhir di kanan -> putar kanan di tempat (kiri maju, kanan mundur)
-        motors.drive(spin, -spin);
-      } else {
-        // Garis terakhir di kiri -> putar kiri di tempat (kiri mundur, kanan maju)
-        motors.drive(-spin, spin);
+
+      // Arah pencarian awal mengikuti sisi paling akhir yang menyentuh garis (-1 = Kiri, +1 = Kanan)
+      int searchDir = (sensors.lastLineDir() >= 0) ? 1 : -1;
+      // Jika sudah menyapu 1.2 detik belum ketemu garis, balik arah sapu sisi sebaliknya agar tidak muter salah arah
+      if (lostElapsed >= LINE_SWEEP_FLIP_MS && lostElapsed < (LINE_SWEEP_FLIP_MS * 3UL)) {
+        searchDir = -searchDir;
       }
-      robotState = "MENCARI GARIS";
+
+      int spin = constrain((int)(baseSpeed * 1.05f), 125, LINE_SEARCH_SPEED);
+      if (searchDir > 0) {
+        // Putar KANAN cepat di tempat (kiri maju, kanan mundur)
+        motors.drive(spin, -spin);
+        robotState = "CARI GARIS (KANAN)";
+      } else {
+        // Putar KIRI cepat di tempat (kiri mundur, kanan maju)
+        motors.drive(-spin, spin);
+        robotState = "CARI GARIS (KIRI)";
+      }
       return;
     }
   } else {
+    if (wasLineLost) {
+      // Baru menemukan garis lagi -> reset integral & samakan pidLastError agar tidak terjadi sentakan (derivative kick)
+      pidIntegral = 0.0f;
+      pidLastError = sensors.lineError();
+      wasLineLost = false;
+    }
     lineLostSince = 0;
   }
 

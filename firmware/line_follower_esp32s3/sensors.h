@@ -97,8 +97,14 @@ public:
       } else if (lineDetected_) {
         lineError_ = sum / activeCount;
         lastValidError_ = lineError_;
+        // Rekam arah sisi terakhir yang benar-benar menyentuh kiri/kanan (tidak tertimpa 0.0 di tengah!)
+        if (lineError_ <= -0.15f) {
+          lastLineDir_ = -1; // Terakhir di KIRI (S1/S2)
+        } else if (lineError_ >= 0.15f) {
+          lastLineDir_ = 1;  // Terakhir di KANAN (S4/S5)
+        }
       } else {
-        lineError_ = (lastValidError_ >= 0.0f) ? 2.5f : -2.5f;
+        lineError_ = (lastLineDir_ >= 0) ? 2.5f : -2.5f;
       }
     }
 
@@ -178,6 +184,7 @@ public:
   }
   bool lineDetected() const { return lineDetected_; }
   float lineError() const { return lineError_; }
+  int lastLineDir() const { return lastLineDir_; } // -1 = Kiri, +1 = Kanan
   bool flameDetected() const { return flameDetected_; }
   int flameRaw() const { return flameRaw_; }
   bool fanOn() const { return fanOn_; }
@@ -198,6 +205,7 @@ private:
   bool lineDetected_ = false;
   float lineError_ = 0.0f;
   float lastValidError_ = 0.0f;
+  int lastLineDir_ = 1; // Memori sisi terakhir garis (-1 = Kiri, +1 = Kanan)
   bool flameDetected_ = false;
   int flameRaw_ = 0;
   bool fanOn_ = false;

@@ -31,7 +31,7 @@
 #define MOTOR_PWM_RES       8       // 8-bit: 0..255
 #define MOTOR_CH_LEFT       0
 #define MOTOR_CH_RIGHT      1
-#define MOTOR_RAMP_STEP     28      // Soft-start: maks perubahan PWM per 10ms (cegah lonjakan arus / brownout Wi-Fi)
+#define MOTOR_RAMP_STEP     34      // Soft-start responsif: maks perubahan PWM per 10ms (aman dari brownout, gesit saat cari garis)
 
 // --- Sensor Garis IR (5 Channel: Kiri Jauh -> Kanan Jauh) ---
 // Menggunakan GPIO 1..5 (semua pin luar ESP32-S3 SuperMini)
@@ -66,6 +66,7 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define DEFAULT_KI          0.0f
 #define DEFAULT_KD          18.0f
 #define DEFAULT_BASE_SPEED  135     // 0..255 (aman untuk N20)
-#define LINE_LOST_SPIN_MS   120     // Jika garis hilang >= 120ms, aktifkan mode putar di tempat mencari garis
-#define LINE_SEARCH_SPEED   115     // Kecepatan putar di tempat saat mencari garis (1 roda maju, 1 roda mundur)
+#define LINE_LOST_SPIN_MS   35      // Respon cepat: garis hilang >= 35ms langsung putar ke sisi terakhir garis terlihat
+#define LINE_SEARCH_SPEED   155     // Kecepatan putar cepat mencari garis (1 roda maju, 1 roda mundur)
+#define LINE_SWEEP_FLIP_MS  1200    // Jika belum ketemu dalam 1.2 detik, otomatis balik arah sapu sisi sebaliknya
 #define MANUAL_WATCHDOG_MS  1200    // Auto-stop motor jika tidak ada perintah manual

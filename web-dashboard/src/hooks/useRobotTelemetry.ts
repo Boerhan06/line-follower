@@ -131,6 +131,8 @@ export function useRobotTelemetry() {
     flameClearedAt: 0,
     trackPhase: 0,
     lastError: 0,
+    lastLineDir: 1,
+    lineLostSince: 0,
     startTime: Date.now(),
   });
 
@@ -569,6 +571,9 @@ export function useRobotTelemetry() {
           } else {
             if (cnt > 0) {
               lineError = Number((sum / cnt).toFixed(2));
+              if (lineError <= -0.15) s.lastLineDir = -1;
+              else if (lineError >= 0.15) s.lastLineDir = 1;
+              s.lineLostSince = 0;
               const deriv = (lineError - s.lastError) / 0.05;
               s.lastError = lineError;
               const corr = s.pid.kp * lineError + s.pid.kd * deriv * 0.05;
@@ -576,12 +581,16 @@ export function useRobotTelemetry() {
               rightPwm = Math.round(clamp(s.baseSpeed - corr, -255, 255));
               s.state = "MENGIKUTI GARIS";
             } else {
-              // Garis hilang: putar di tempat (pivot) mencari garis ke arah terakhir terlihat
-              lineError = s.lastError >= 0 ? 2.5 : -2.5;
-              const spin = Math.round(clamp(s.baseSpeed * 0.85, 95, 115));
-              leftPwm = lineError >= 0 ? spin : -spin;
-              rightPwm = lineError >= 0 ? -spin : spin;
-              s.state = "MENCARI GARIS";
+              // Garis hilang: cepat putar ke arah sisi terakhir garis (dan balik arah jika > 1.2s belum ketemu)
+              if (s.lineLostSince === 0) s.lineLostSince = now;
+              const lostMs = now - s.lineLostSince;
+              let dir = s.lastLineDir >= 0 ? 1 : -1;
+              if (lostMs >= 1200 && lostMs < 3600) dir = -dir;
+              lineError = dir > 0 ? 2.5 : -2.5;
+              const spin = Math.round(clamp(s.baseSpeed * 1.05, 125, 155));
+              leftPwm = dir > 0 ? spin : -spin;
+              rightPwm = dir > 0 ? -spin : spin;
+              s.state = dir > 0 ? "CARI GARIS (KANAN)" : "CARI GARIS (KIRI)";
             }
           }
         }

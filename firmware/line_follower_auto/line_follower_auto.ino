@@ -35,7 +35,8 @@ const float KI = 0.0f;            // Biasanya 0 untuk line follower standar
 const float KD = 18.0f;           // Peredam goyang/osilasi (naikkan jika oleng)
 const int   BASE_SPEED = 135;     // Kecepatan dasar 0..255 (aman untuk N20)
 const int   MAX_SPEED  = 210;     // Batas maksimum PWM motor
-const int   SEARCH_SPEED = 115;   // Kecepatan putar saat mencari garis yang hilang
+const int   SEARCH_SPEED = 150;   // Kecepatan putar cepat saat mencari garis yang hilang
+const unsigned long SWEEP_FLIP_MS = 1200; // Balik arah sapu jika belum ketemu dalam 1.2 detik
 
 // --- 4. PENGATURAN PWM & WAKTU ---
 #define STARTUP_DELAY_MS  2000    // Jeda 2 detik setelah saklar ON sebelum jalan
@@ -188,20 +189,35 @@ void loop() {
   }
 
   // 2. Baca 5 sensor garis IR dan hitung PID
+  static unsigned long lineLostAt = 0;
+  static bool wasLost = false;
   float error = 0.0f;
   bool onTrack = readLineError(error);
 
   if (!onTrack) {
-    // Jika garis sempat lepas, putar ke arah terakhir garis terlihat
-    if (lastDir < 0) {
+    if (lineLostAt == 0) lineLostAt = now;
+    unsigned long lostMs = now - lineLostAt;
+    wasLost = true;
+    integral = 0.0f;
+
+    int dir = (lastDir < 0) ? -1 : 1;
+    if (lostMs >= SWEEP_FLIP_MS && lostMs < SWEEP_FLIP_MS * 3UL) {
+      dir = -dir;
+    }
+    if (dir < 0) {
       driveMotors(-SEARCH_SPEED, SEARCH_SPEED);
-    } else if (lastDir > 0) {
-      driveMotors(SEARCH_SPEED, -SEARCH_SPEED);
     } else {
-      driveMotors(BASE_SPEED / 2, BASE_SPEED / 2);
+      driveMotors(SEARCH_SPEED, -SEARCH_SPEED);
     }
     return;
   }
+
+  if (wasLost) {
+    integral = 0.0f;
+    lastError = error;
+    wasLost = false;
+  }
+  lineLostAt = 0;
 
   integral = constrain(integral + error * dt, -25.0f, 25.0f);
   float derivative = (error - lastError) / dt;
