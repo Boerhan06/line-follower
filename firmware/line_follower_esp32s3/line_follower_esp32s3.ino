@@ -96,12 +96,14 @@ void saveLineConfigToFlash() {
   prefs.end();
 }
 
-// PID internal & pencarian garis hilang
+// PID internal, tikungan 90 derajat & pencarian garis hilang
 float pidIntegral = 0.0f;
 float pidLastError = 0.0f;
 unsigned long lastControlTick = 0;
 unsigned long lineLostSince = 0;
 bool wasLineLost = false;
+int sharpLockDir = 0;
+unsigned long sharpLockUntil = 0;
 
 // Pemadaman api otomatis
 bool extinguishing = false;
@@ -466,6 +468,7 @@ void handleEstop() {
   manualCmd = "STOP";
   motors.brake();
   sensors.setFan(false, 0);
+  sharpLockDir = 0;
   robotState = "DARURAT BERHENTI";
   handleStatus();
 }
@@ -500,9 +503,41 @@ void runAutoControl(float dt) {
     return;
   }
 
-  // Jika garis hitam hilang / tikungan patah -> cepat putar ke arah sisi terakhir garis (Kiri / Kanan)!
+  unsigned long nowMs = millis();
+
+  // 1. Deteksi & eksekusi khusus tikungan siku 90 derajat ([1,1,1,0,0] atau [0,0,1,1,1])
+  int sharpDir = sensors.sharpTurnDir();
+  if (sharpDir != 0) {
+    sharpLockDir = sharpDir;
+    sharpLockUntil = nowMs + 420; // Kunci pivot tajam maks 420ms (lepas lebih cepat begitu S3 mengunci lurus lagi)
+    lineLostSince = 0;
+    wasLineLost = true;
+    pidIntegral = 0.0f;
+  }
+
+  if (sharpLockDir != 0) {
+    // Lepas kunci 90 derajat segera setelah garis lurus kembali tepat di tengah (hanya S3 aktif atau S2/S3/S4 tanpa pinggir)
+    bool centeredAgain = sensors.lineAt(2) && !sensors.lineAt(0) && !sensors.lineAt(4);
+    if ((long)(nowMs - sharpLockUntil) >= 0 || (sharpDir == 0 && centeredAgain)) {
+      sharpLockDir = 0;
+      pidIntegral = 0.0f;
+      pidLastError = sensors.lineError();
+    } else {
+      int pivotSpd = constrain((int)(baseSpeed * 1.08f), 130, 165);
+      int revSpd = (int)(pivotSpd * 0.88f);
+      if (sharpLockDir > 0) {
+        motors.drive(pivotSpd, -revSpd);
+        robotState = "BELOK 90 KANAN";
+      } else {
+        motors.drive(-revSpd, pivotSpd);
+        robotState = "BELOK 90 KIRI";
+      }
+      return;
+    }
+  }
+
+  // 2. Jika garis hitam hilang / tikungan patah -> cepat putar ke arah sisi terakhir garis (Kiri / Kanan)!
   if (!sensors.lineDetected()) {
-    unsigned long nowMs = millis();
     if (lineLostSince == 0) lineLostSince = nowMs;
     unsigned long lostElapsed = nowMs - lineLostSince;
 
@@ -614,6 +649,7 @@ void handleWsMessage(const String& body) {
     pidIntegral = 0.0f;
     pidLastError = 0.0f;
     lineLostSince = 0;
+    sharpLockDir = 0;
     extinguishing = false;
     if (m == "AUTO") {
       currentMode = MODE_AUTO;
@@ -917,6 +953,7 @@ void pollBootButton() {
     pidIntegral = 0.0f;
     pidLastError = 0.0f;
     lineLostSince = 0;
+    sharpLockDir = 0;
     extinguishing = false;
     currentMode = MODE_AUTO;
     robotState = "MENGIKUTI GARIS";

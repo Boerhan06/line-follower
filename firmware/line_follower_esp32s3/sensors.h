@@ -38,8 +38,8 @@ public:
   bool update() {
     bool justFinishedCal = false;
 
-    // 1. Baca 5 sensor garis IR via ADC1 (bekerja untuk modul Analog AO maupun Digital DO!)
-    static const float weights[LINE_SENSOR_COUNT] = {-2.0f, -1.0f, 0.0f, 1.0f, 2.0f};
+    // 1. Baca 5 sensor garis IR via ADC1 (bobot ujung +-3.0 agar tikungan tajam langsung ngerem/balik roda dalam)
+    static const float weights[LINE_SENSOR_COUNT] = {-3.0f, -1.2f, 0.0f, 1.2f, 3.0f};
     float sum = 0.0f;
     int activeCount = 0;
 
@@ -92,8 +92,25 @@ public:
       }
 
       lineDetected_ = (activeCount > 0);
+      // Deteksi pola sudut patah 90 derajat: 3-4 sensor berturutan di satu sisi aktif (misal [1,1,1,0,0] atau [0,0,1,1,1])
+      sharpTurnDir_ = 0;
+      if (lineEnabled_) {
+        bool leftCorner = lineState_[0] && lineState_[1] && lineState_[2] && !lineState_[4];
+        bool rightCorner = lineState_[4] && lineState_[3] && lineState_[2] && !lineState_[0];
+        if (leftCorner && !rightCorner) {
+          sharpTurnDir_ = -1;
+          lastLineDir_ = -1;
+        } else if (rightCorner && !leftCorner) {
+          sharpTurnDir_ = 1;
+          lastLineDir_ = 1;
+        }
+      }
+
       if (!lineEnabled_) {
         lineError_ = 0.0f;
+      } else if (sharpTurnDir_ != 0) {
+        lineError_ = (sharpTurnDir_ > 0) ? 3.0f : -3.0f;
+        lastValidError_ = lineError_;
       } else if (lineDetected_) {
         lineError_ = sum / activeCount;
         lastValidError_ = lineError_;
@@ -104,7 +121,7 @@ public:
           lastLineDir_ = 1;  // Terakhir di KANAN (S4/S5)
         }
       } else {
-        lineError_ = (lastLineDir_ >= 0) ? 2.5f : -2.5f;
+        lineError_ = (lastLineDir_ >= 0) ? 3.0f : -3.0f;
       }
     }
 
@@ -185,6 +202,7 @@ public:
   bool lineDetected() const { return lineDetected_; }
   float lineError() const { return lineError_; }
   int lastLineDir() const { return lastLineDir_; } // -1 = Kiri, +1 = Kanan
+  int sharpTurnDir() const { return sharpTurnDir_; } // -1 = Siku 90 Kiri, +1 = Siku 90 Kanan, 0 = Normal
   bool flameDetected() const { return flameDetected_; }
   int flameRaw() const { return flameRaw_; }
   bool fanOn() const { return fanOn_; }
@@ -206,6 +224,7 @@ private:
   float lineError_ = 0.0f;
   float lastValidError_ = 0.0f;
   int lastLineDir_ = 1; // Memori sisi terakhir garis (-1 = Kiri, +1 = Kanan)
+  int sharpTurnDir_ = 0; // Deteksi tikungan siku 90 derajat
   bool flameDetected_ = false;
   int flameRaw_ = 0;
   bool fanOn_ = false;
