@@ -110,6 +110,12 @@ int fanTargetPwm = FAN_AUTO_PWM_PCT;
 String serialRxBuf = "";
 unsigned long lastSerialTelemetryAt = 0;
 
+// Tombol fisik BOOT (GPIO 0): klik singkat = Auto/Siaga, tahan 1.8s = Kalibrasi 4 detik
+bool bootPrevPressed = false;
+bool bootLongHandled = false;
+unsigned long bootPressedAt = 0;
+unsigned long bootAutoStartAt = 0;
+
 // --- Helper sederhana parsing field dari body JSON datar (tanpa library tambahan) ---
 String extractJsonString(const String& body, const char* key) {
   String pattern = String("\"") + key + "\"";
@@ -548,6 +554,7 @@ void setup() {
   delay(200);
 
   loadPidFromFlash();
+  pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
   motors.begin();
   sensors.begin();
 
@@ -654,12 +661,64 @@ void setup() {
   lastControlTick = millis();
 }
 
+void pollBootButton() {
+  unsigned long now = millis();
+
+  // Jalankan hitungan mundur 1 detik setelah klik tombol BOOT -> masuk AUTO
+  if (bootAutoStartAt > 0 && (long)(now - bootAutoStartAt) >= 0) {
+    bootAutoStartAt = 0;
+    pidIntegral = 0.0f;
+    pidLastError = 0.0f;
+    lineLostSince = 0;
+    extinguishing = false;
+    currentMode = MODE_AUTO;
+    robotState = "MENGIKUTI GARIS";
+    Serial.println("[BOOT] Mode AUTO aktif!");
+  }
+
+  bool pressed = (digitalRead(PIN_BOOT_BUTTON) == LOW);
+  if (pressed && !bootPrevPressed) {
+    bootPressedAt = now;
+    bootLongHandled = false;
+  } else if (pressed && bootPrevPressed && !bootLongHandled) {
+    if (now - bootPressedAt >= BOOT_LONG_PRESS_MS) {
+      bootLongHandled = true;
+      bootAutoStartAt = 0;
+      currentMode = MODE_IDLE;
+      extinguishing = false;
+      motors.brake();
+      sensors.setFan(false, 0);
+      sensors.startCalibration(4000);
+      robotState = "KALIBRASI GARIS";
+      Serial.println("[BOOT] Kalibrasi 4 detik dimulai!");
+    }
+  } else if (!pressed && bootPrevPressed) {
+    if (!bootLongHandled && (now - bootPressedAt >= 40)) {
+      if (currentMode == MODE_AUTO || bootAutoStartAt > 0) {
+        bootAutoStartAt = 0;
+        currentMode = MODE_IDLE;
+        extinguishing = false;
+        motors.brake();
+        sensors.setFan(false, 0);
+        robotState = "SIAGA";
+        Serial.println("[BOOT] Mode SIAGA.");
+      } else {
+        bootAutoStartAt = now + BOOT_AUTO_DELAY_MS;
+        robotState = "SIAP AUTO...";
+        Serial.println("[BOOT] Mulai AUTO dalam 1 detik...");
+      }
+    }
+  }
+  bootPrevPressed = pressed;
+}
+
 void loop() {
   if (currentMode == MODE_IDLE) {
     ArduinoOTA.handle();
   }
   server.handleClient();
   pollUsbSerial();
+  pollBootButton();
 
   unsigned long now = millis();
   if (now - lastControlTick >= 10) { // Loop kontrol 100 Hz

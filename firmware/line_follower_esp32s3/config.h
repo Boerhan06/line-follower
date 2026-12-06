@@ -56,6 +56,11 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define FAN_AUTO_PWM_PCT    100     // Kecepatan kipas saat pemadaman otomatis (0..100%)
 #define FAN_COOLDOWN_MS     1500    // Kipas tetap nyala 1.5 detik setelah api padam
 
+// --- Tombol Fisik Bawaan ESP32-S3 SuperMini (BOOT = GPIO 0, aktif LOW) ---
+#define PIN_BOOT_BUTTON     0
+#define BOOT_LONG_PRESS_MS  1800    // Tahan >= 1.8 detik untuk mulai Kalibrasi 4 detik
+#define BOOT_AUTO_DELAY_MS  1000    // Jeda 1 detik sebelum mulai Auto agar tangan sempat menjauh
+
 // --- Parameter Default PID & Kecepatan ---
 #define DEFAULT_KP          38.0f
 #define DEFAULT_KI          0.0f
