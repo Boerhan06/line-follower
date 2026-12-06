@@ -38,8 +38,9 @@ public:
   bool update() {
     bool justFinishedCal = false;
 
-    // 1. Baca 5 sensor garis IR via ADC1 (bobot ujung +-3.0 agar tikungan tajam langsung ngerem/balik roda dalam)
-    static const float weights[LINE_SENSOR_COUNT] = {-3.0f, -1.2f, 0.0f, 1.2f, 3.0f};
+    // 1. Baca 5 sensor garis IR via ADC1 (bobot terjumlah -4, -2, 0, +2, +4 sesuai referensi!)
+    // Tanpa dibagi activeCount -> sudut siku 90 derajat ([1,1,1,0,0] / [0,0,1,1,1]) otomatis menghasilkan error +-6!
+    static const float weights[LINE_SENSOR_COUNT] = {-4.0f, -2.0f, 0.0f, 2.0f, 4.0f};
     float sum = 0.0f;
     int activeCount = 0;
 
@@ -92,7 +93,15 @@ public:
       }
 
       lineDetected_ = (activeCount > 0);
-      // Deteksi pola sudut patah 90 derajat: 3-4 sensor berturutan di satu sisi aktif (misal [1,1,1,0,0] atau [0,0,1,1,1])
+      // Memori arah persis seperti referensi: b1/b2 -> kiri (-1), b4/b5 -> kanan (+1)
+      if (lineEnabled_) {
+        bool leftSide = lineState_[0] || lineState_[1];
+        bool rightSide = lineState_[3] || lineState_[4];
+        if (leftSide && !rightSide) lastLineDir_ = -1;
+        else if (rightSide && !leftSide) lastLineDir_ = 1;
+      }
+
+      // Deteksi pola sudut patah 90 derajat: 3-4 sensor berturutan di satu sisi aktif
       sharpTurnDir_ = 0;
       if (lineEnabled_) {
         bool leftCorner = lineState_[0] && lineState_[1] && lineState_[2] && !lineState_[4];
@@ -108,20 +117,12 @@ public:
 
       if (!lineEnabled_) {
         lineError_ = 0.0f;
-      } else if (sharpTurnDir_ != 0) {
-        lineError_ = (sharpTurnDir_ > 0) ? 3.0f : -3.0f;
-        lastValidError_ = lineError_;
       } else if (lineDetected_) {
-        lineError_ = sum / activeCount;
+        // Error terjumlah (-6 s.d. +6) sesuai referensi kode (tanpa dibagi activeCount)
+        lineError_ = sum;
         lastValidError_ = lineError_;
-        // Rekam arah sisi terakhir yang benar-benar menyentuh kiri/kanan (tidak tertimpa 0.0 di tengah!)
-        if (lineError_ <= -0.15f) {
-          lastLineDir_ = -1; // Terakhir di KIRI (S1/S2)
-        } else if (lineError_ >= 0.15f) {
-          lastLineDir_ = 1;  // Terakhir di KANAN (S4/S5)
-        }
       } else {
-        lineError_ = (lastLineDir_ >= 0) ? 3.0f : -3.0f;
+        lineError_ = (lastLineDir_ >= 0) ? 6.0f : -6.0f;
       }
     }
 

@@ -36,8 +36,8 @@ const INITIAL_TELEMETRY: RobotTelemetry = {
   fanPwm: 0,
   leftPwm: 0,
   rightPwm: 0,
-  baseSpeed: 135,
-  pid: { kp: 38.0, ki: 0.0, kd: 18.0 },
+  baseSpeed: 145,
+  pid: { kp: 22.0, ki: 0.0, kd: 12.0 },
   uptimeMs: 0,
 };
 
@@ -112,8 +112,8 @@ export function useRobotTelemetry() {
   const simRef = useRef({
     mode: "IDLE" as RobotMode,
     state: "SIAGA",
-    pid: { kp: 38.0, ki: 0.0, kd: 18.0 },
-    baseSpeed: 135,
+    pid: { kp: 22.0, ki: 0.0, kd: 12.0 },
+    baseSpeed: 145,
     manualCmd: "STOP" as DriveCommand,
     manualSpeed: 135,
     lastManualAt: 0,
@@ -553,7 +553,7 @@ export function useRobotTelemetry() {
             lineSensors = [0, 0, s.lineEnabled && s.lineMask[2] ? 1 : 0, 0, 0];
           }
 
-          const weights = [-2, -1, 0, 1, 2];
+          const weights = [-4, -2, 0, 2, 4];
           let sum = 0;
           let cnt = 0;
           for (let i = 0; i < 5; i++) {
@@ -570,24 +570,31 @@ export function useRobotTelemetry() {
             s.state = "SENSOR GARIS MATI";
           } else {
             if (cnt > 0) {
-              lineError = Number((sum / cnt).toFixed(2));
-              if (lineError <= -0.15) s.lastLineDir = -1;
-              else if (lineError >= 0.15) s.lastLineDir = 1;
+              lineError = Number(sum.toFixed(2));
+              if (lineSensors[0] || lineSensors[1]) s.lastLineDir = -1;
+              if (lineSensors[3] || lineSensors[4]) s.lastLineDir = 1;
               s.lineLostSince = 0;
-              const deriv = (lineError - s.lastError) / 0.05;
+              const deriv = lineError - s.lastError;
               s.lastError = lineError;
-              const corr = s.pid.kp * lineError + s.pid.kd * deriv * 0.05;
-              leftPwm = Math.round(clamp(s.baseSpeed + corr, -255, 255));
-              rightPwm = Math.round(clamp(s.baseSpeed - corr, -255, 255));
+              const corr = clamp(s.pid.kp * lineError + s.pid.kd * deriv, -220, 220);
+              const pureCenter =
+                Boolean(lineSensors[2]) &&
+                !lineSensors[0] &&
+                !lineSensors[1] &&
+                !lineSensors[3] &&
+                !lineSensors[4];
+              const spd = pureCenter ? Math.min(s.baseSpeed + 25, 220) : s.baseSpeed;
+              leftPwm = Math.round(clamp(spd + corr, -255, 255));
+              rightPwm = Math.round(clamp(spd - corr, -255, 255));
               s.state = "MENGIKUTI GARIS";
             } else {
-              // Garis hilang: cepat putar ke arah sisi terakhir garis (dan balik arah jika > 1.2s belum ketemu)
+              // Garis hilang: cepat putar ke arah sisi terakhir garis (dan balik arah jika > 1.4s belum ketemu)
               if (s.lineLostSince === 0) s.lineLostSince = now;
               const lostMs = now - s.lineLostSince;
               let dir = s.lastLineDir >= 0 ? 1 : -1;
-              if (lostMs >= 1200 && lostMs < 3600) dir = -dir;
-              lineError = dir > 0 ? 2.5 : -2.5;
-              const spin = Math.round(clamp(s.baseSpeed * 1.05, 125, 155));
+              if (lostMs >= 1400 && lostMs < 4200) dir = -dir;
+              lineError = dir > 0 ? 6 : -6;
+              const spin = Math.round(clamp(s.baseSpeed * 1.05, 125, 165));
               leftPwm = dir > 0 ? spin : -spin;
               rightPwm = dir > 0 ? -spin : spin;
               s.state = dir > 0 ? "CARI GARIS (KANAN)" : "CARI GARIS (KIRI)";

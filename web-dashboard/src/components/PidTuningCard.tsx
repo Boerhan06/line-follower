@@ -22,10 +22,10 @@ interface PidPreset {
 }
 
 const PID_PRESETS: PidPreset[] = [
-  { id: "aman", label: "Aman", kp: 30, ki: 0, kd: 16, speed: 115, tip: "Tes awal & lantai licin (motor paling adem)" },
-  { id: "seimbang", label: "Seimbang", kp: 40, ki: 0, kd: 22, speed: 140, tip: "Rekomendasi utama: stabil lurus & kuat nikung" },
-  { id: "tikungan", label: "Tikungan", kp: 52, ki: 0, kd: 34, speed: 130, tip: "Khusus jalur patah / Angka 8 (anti-bablas)" },
-  { id: "racing", label: "Racing", kp: 60, ki: 0, kd: 38, speed: 180, tip: "Kecepatan tinggi untuk lintasan lebar" },
+  { id: "aman", label: "Aman", kp: 18, ki: 0, kd: 10, speed: 120, tip: "Tes awal & lantai licin (paling halus & hemat arus)" },
+  { id: "seimbang", label: "Seimbang", kp: 22, ki: 0, kd: 12, speed: 145, tip: "Rekomendasi referensi: Kp 22, Kd 12 (stabil lurus & 90 derajat)" },
+  { id: "tikungan", label: "Tikungan", kp: 28, ki: 0, kd: 16, speed: 135, tip: "Khusus tikungan siku 90 derajat / Angka 8 (anti-bablas)" },
+  { id: "racing", label: "Racing", kp: 26, ki: 0, kd: 15, speed: 195, tip: "Kecepatan tinggi seperti BASE_SPEED 200 di referensi" },
 ];
 
 export function PidTuningCard({ pid, baseSpeed, isSimulator, onSave }: PidTuningCardProps) {

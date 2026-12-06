@@ -24,24 +24,26 @@ const uint8_t IR_PINS[5] = {1, 2, 3, 4, 5};
 #define PIN_FAN_MOSFET    7       // Gate MOSFET kipas (via R 220 ohm + pulldown 10k)
 
 // --- 2. PENGATURAN POLARITAS & ARAH MOTOR ---
-#define LINE_ACTIVE_LOW     true  // true = sensor LOW saat di garis hitam (umum TCRT5000)
+#define LINE_ACTIVE_LOW     false // false = angka ADC BESAR (> THRESHOLD) adalah garis hitam (sesuai sensor 60-100 putih vs 1000+ hitam)
+#define LINE_THRESHOLD      600   // Ambang batas ADC 12-bit (0..4095)
 #define FLAME_ACTIVE_LOW    true  // true = sensor api LOW saat mendeteksi api
 #define INVERT_MOTOR_LEFT   false // Ubah true jika motor kiri mundur saat harusnya maju
 #define INVERT_MOTOR_RIGHT  true  // Motor kanan dibalik agar sejajar dengan motor kiri
 
-// --- 3. PARAMETER PID & KECEPATAN (SESUAIKAN DENGAN LINTASAN) ---
-const float KP = 38.0f;           // Respons belok (naikkan jika kurang tajam)
-const float KI = 0.0f;            // Biasanya 0 untuk line follower standar
-const float KD = 18.0f;           // Peredam goyang/osilasi (naikkan jika oleng)
-const int   BASE_SPEED = 135;     // Kecepatan dasar 0..255 (aman untuk N20)
-const int   MAX_SPEED  = 210;     // Batas maksimum PWM motor
-const int   SEARCH_SPEED = 150;   // Kecepatan putar cepat saat mencari garis yang hilang
-const unsigned long SWEEP_FLIP_MS = 1200; // Balik arah sapu jika belum ketemu dalam 1.2 detik
+// --- 3. PARAMETER PID & KECEPATAN (DISESUAIKAN DARI REFERENSI KODE) ---
+const float KP = 22.0f;           // Respons belok (referensi: 22.0)
+const float KI = 0.0f;            // Integral
+const float KD = 12.0f;           // Peredam goyang diskrit (referensi: 12.0)
+const int   BASE_SPEED = 145;     // Kecepatan dasar tikungan 0..255
+const int   FAST_SPEED = 175;     // Kecepatan lurus saat hanya sensor tengah S3 kena garis
+const int   MAX_SPEED  = 230;     // Batas maksimum PWM motor
+const int   SEARCH_SPEED = 165;   // Kecepatan putar cepat saat mencari garis yang hilang
+const unsigned long SWEEP_FLIP_MS = 1400; // Balik arah sapu jika belum ketemu dalam 1.4 detik
 
 // --- 4. PENGATURAN PWM & WAKTU ---
-#define STARTUP_DELAY_MS  2000    // Jeda 2 detik setelah saklar ON sebelum jalan
+#define STARTUP_DELAY_MS  2000    // Jeda 2 detik setelah saklar baterai dinyalakan sebelum jalan
 #define FAN_COOLDOWN_MS   1500    // Kipas tetap nyala 1.5 detik setelah api padam
-#define MOTOR_PWM_FREQ    20000
+#define MOTOR_PWM_FREQ    1000    // 1kHz sesuai referensi: torsi kuat untuk motor kuning TT/N20
 #define MOTOR_PWM_RES     8
 #define CH_LEFT           0
 #define CH_RIGHT          1
@@ -109,33 +111,38 @@ void setFan(bool on) {
   digitalWrite(PIN_FAN_MOSFET, on ? HIGH : LOW);
 }
 
-// Mengembalikan true jika minimal 1 sensor mendeteksi garis
-bool readLineError(float &errorOut) {
-  static const float weights[5] = {-2.0f, -1.0f, 0.0f, 1.0f, 2.0f};
+// Mengembalikan true jika minimal 1 sensor mendeteksi garis (bobot terjumlah -4,-2,0,+2,+4 sesuai referensi)
+bool readLineError(float &errorOut, bool &pureCenterOut) {
+  static const float weights[5] = {-4.0f, -2.0f, 0.0f, 2.0f, 4.0f};
   float sum = 0.0f;
   int active = 0;
+  int b[5] = {0, 0, 0, 0, 0};
 
   for (int i = 0; i < 5; i++) {
-    int raw = digitalRead(IR_PINS[i]);
-    bool onLine = LINE_ACTIVE_LOW ? (raw == LOW) : (raw == HIGH);
+    int raw = analogRead(IR_PINS[i]);
+    bool onLine = LINE_ACTIVE_LOW ? (raw < LINE_THRESHOLD) : (raw > LINE_THRESHOLD);
     if (onLine) {
+      b[i] = 1;
       sum += weights[i];
       active++;
     }
   }
 
+  if (b[0] || b[1]) lastDir = -1;
+  if (b[3] || b[4]) lastDir = 1;
+  pureCenterOut = (b[2] && !b[0] && !b[1] && !b[3] && !b[4]);
+
   if (active == 0) {
     return false;
   }
 
-  errorOut = sum / active;
-  if (errorOut < -0.1f) lastDir = -1;
-  else if (errorOut > 0.1f) lastDir = 1;
+  errorOut = sum;
   return true;
 }
 
 void setup() {
   Serial.begin(115200);
+  analogReadResolution(12);
 
   // Inisialisasi 5 sensor garis IR
   for (int i = 0; i < 5; i++) {
@@ -188,11 +195,12 @@ void loop() {
     setFan(false);
   }
 
-  // 2. Baca 5 sensor garis IR dan hitung PID
+  // 2. Baca 5 sensor garis IR dan hitung PID diskrit (sesuai referensi kode)
   static unsigned long lineLostAt = 0;
   static bool wasLost = false;
   float error = 0.0f;
-  bool onTrack = readLineError(error);
+  bool pureCenter = false;
+  bool onTrack = readLineError(error, pureCenter);
 
   if (!onTrack) {
     if (lineLostAt == 0) lineLostAt = now;
@@ -219,13 +227,14 @@ void loop() {
   }
   lineLostAt = 0;
 
-  integral = constrain(integral + error * dt, -25.0f, 25.0f);
-  float derivative = (error - lastError) / dt;
+  integral = constrain(integral + error, -100.0f, 100.0f);
+  float derivative = error - lastError;
   lastError = error;
 
-  float correction = (KP * error) + (KI * integral) + (KD * derivative);
-  int leftSpd  = constrain((int)(BASE_SPEED + correction), -MAX_SPEED, MAX_SPEED);
-  int rightSpd = constrain((int)(BASE_SPEED - correction), -MAX_SPEED, MAX_SPEED);
+  float correction = constrain((KP * error) + (KI * integral) + (KD * derivative), -220.0f, 220.0f);
+  int spd = pureCenter ? FAST_SPEED : BASE_SPEED;
+  int leftSpd  = constrain(spd + (int)correction, -MAX_SPEED, MAX_SPEED);
+  int rightSpd = constrain(spd - (int)correction, -MAX_SPEED, MAX_SPEED);
 
   driveMotors(leftSpd, rightSpd);
 }

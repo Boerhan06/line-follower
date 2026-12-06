@@ -34,9 +34,9 @@ export function PidStabilityChart({ telemetry }: PidStabilityChartProps) {
       : 0;
 
   const stability =
-    mae < 0.45
+    mae < 1.2
       ? { label: "Stabil", cls: "bg-[#c8f135]/15 text-[#c8f135] border-[#c8f135]/40" }
-      : mae < 1.1
+      : mae < 3.0
         ? { label: "Koreksi", cls: "bg-[#22d3ee]/15 text-[#22d3ee] border-[#22d3ee]/40" }
         : { label: "Osilasi", cls: "bg-[#ef4444]/15 text-[#fecaca] border-[#ef4444]/50" };
 
@@ -69,18 +69,18 @@ export function PidStabilityChart({ telemetry }: PidStabilityChartProps) {
     ctx.fillRect(0, 0, w, h);
 
     const yFor = (val: number) => {
-      const clamped = Math.max(-2.5, Math.min(2.5, val));
-      return padTop + ((2.5 - clamped) / 5) * plotH;
+      const clamped = Math.max(-6, Math.min(6, val));
+      return padTop + ((6 - clamped) / 12) * plotH;
     };
 
-    // Safe stability zone (-0.5 .. +0.5)
-    const yTopBand = yFor(0.5);
-    const yBotBand = yFor(-0.5);
+    // Safe stability zone (-1.0 .. +1.0)
+    const yTopBand = yFor(1.0);
+    const yBotBand = yFor(-1.0);
     ctx.fillStyle = "rgba(200, 241, 53, 0.06)";
     ctx.fillRect(padLeft, yTopBand, plotW, yBotBand - yTopBand);
 
-    // Horizontal reference lines (+2, 0, -2)
-    const ticks = [2, 0, -2];
+    // Horizontal reference lines (+6, 0, -6)
+    const ticks = [6, 0, -6];
     ctx.font = "11px Consolas, ui-monospace, monospace";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -117,8 +117,8 @@ export function PidStabilityChart({ telemetry }: PidStabilityChartProps) {
       ctx.stroke();
     };
 
-    // Motor correction curve (Cyan)
-    drawSeries((s) => s.correction, "#22d3ee", 1.8);
+    // Motor correction curve (Cyan, scaled to +-6 range)
+    drawSeries((s) => s.correction * 3, "#22d3ee", 1.8);
     // Line error curve (Electric Lime)
     drawSeries((s) => s.error, "#c8f135", 2.4);
   }, [samples]);
@@ -178,7 +178,7 @@ export function PidStabilityChart({ telemetry }: PidStabilityChartProps) {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-3 rounded-sm bg-[#c8f135]/25" aria-hidden="true" />
-            Zona Stabil (±0.5)
+            Zona Stabil (±1.0)
           </span>
         </div>
         <span className="font-mono tabular-nums">

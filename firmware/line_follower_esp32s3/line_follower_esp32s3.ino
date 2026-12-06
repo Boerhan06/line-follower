@@ -37,10 +37,19 @@ int baseSpeed = DEFAULT_BASE_SPEED;
 
 void loadPidFromFlash() {
   prefs.begin("lf-pid", true);
-  kp = prefs.getFloat("kp", DEFAULT_KP);
-  ki = prefs.getFloat("ki", DEFAULT_KI);
-  kd = prefs.getFloat("kd", DEFAULT_KD);
-  baseSpeed = prefs.getInt("spd", DEFAULT_BASE_SPEED);
+  int pidVer = prefs.getInt("pidVer", 1);
+  if (pidVer >= 2) {
+    kp = prefs.getFloat("kp", DEFAULT_KP);
+    ki = prefs.getFloat("ki", DEFAULT_KI);
+    kd = prefs.getFloat("kd", DEFAULT_KD);
+    baseSpeed = prefs.getInt("spd", DEFAULT_BASE_SPEED);
+  } else {
+    // Migrasi otomatis ke skala PID diskrit referensi (Kp=22, Ki=0, Kd=12)
+    kp = DEFAULT_KP;
+    ki = DEFAULT_KI;
+    kd = DEFAULT_KD;
+    baseSpeed = DEFAULT_BASE_SPEED;
+  }
   bool lEn = prefs.getBool("lEn", true);
   bool lLow = prefs.getBool("lLow", LINE_ACTIVE_LOW);
   uint8_t lMaskBits = prefs.getUChar("lMask", 0x1F);
@@ -68,6 +77,7 @@ void loadPidFromFlash() {
 
 void savePidToFlash() {
   prefs.begin("lf-pid", false);
+  prefs.putInt("pidVer", 2);
   prefs.putFloat("kp", kp);
   prefs.putFloat("ki", ki);
   prefs.putFloat("kd", kd);
@@ -574,15 +584,21 @@ void runAutoControl(float dt) {
     lineLostSince = 0;
   }
 
-  // PID Line Follower (garis terdeteksi)
+  // 3. PID Diskrit sesuai referensi kode Line-Following-Robot (error - prevError TANPA dibagi dt!)
   float error = sensors.lineError();
-  pidIntegral = constrain(pidIntegral + error * dt, -30.0f, 30.0f);
-  float derivative = (dt > 0.0f) ? ((error - pidLastError) / dt) : 0.0f;
+  pidIntegral = constrain(pidIntegral + error, -100.0f, 100.0f);
+  float derivative = error - pidLastError;
   pidLastError = error;
 
   float correction = (kp * error) + (ki * pidIntegral) + (kd * derivative);
-  int leftSpeed = constrain((int)(baseSpeed + correction), -255, 255);
-  int rightSpeed = constrain((int)(baseSpeed - correction), -255, 255);
+  correction = constrain(correction, -220.0f, 220.0f);
+
+  // Tambahan kecepatan lurus otomatis saat hanya sensor tengah (S3) yang kena garis (seperti FAST_SPEED referensi)
+  bool pureCenter = sensors.lineAt(2) && !sensors.lineAt(0) && !sensors.lineAt(1) && !sensors.lineAt(3) && !sensors.lineAt(4);
+  int activeSpeed = pureCenter ? min(baseSpeed + 25, 220) : baseSpeed;
+
+  int leftSpeed = constrain(activeSpeed + (int)correction, -255, 255);
+  int rightSpeed = constrain(activeSpeed - (int)correction, -255, 255);
 
   motors.drive(leftSpeed, rightSpeed);
   robotState = "MENGIKUTI GARIS";
@@ -1010,7 +1026,7 @@ void loop() {
     lastWsPushAt = now;
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
   }
-  if (now - lastControlTick >= 10) { // Loop kontrol 100 Hz
+  if (now - lastControlTick >= 5) { // Loop kontrol 200 Hz (5 ms sesuai referensi Line-Following-Robot)
     float dt = (now - lastControlTick) / 1000.0f;
     lastControlTick = now;
 

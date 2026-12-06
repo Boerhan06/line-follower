@@ -26,12 +26,12 @@
 #define INVERT_MOTOR_LEFT   false
 #define INVERT_MOTOR_RIGHT  true
 
-// PWM Motor (5kHz memberikan torsi start lebih kuat & halus untuk motor DC/TT/N20)
-#define MOTOR_PWM_FREQ      5000
+// PWM Motor (1kHz mengikuti referensi: torsi start kuat di PWM rendah untuk motor DC TT/N20)
+#define MOTOR_PWM_FREQ      1000
 #define MOTOR_PWM_RES       8       // 8-bit: 0..255
 #define MOTOR_CH_LEFT       0
 #define MOTOR_CH_RIGHT      1
-#define MOTOR_RAMP_STEP     34      // Soft-start responsif: maks perubahan PWM per 10ms (aman dari brownout, gesit saat cari garis)
+#define MOTOR_RAMP_STEP     45      // Soft-start cepat (~25ms per tikungan, tetap redam lonjakan arus brownout)
 
 // --- Sensor Garis IR (5 Channel: Kiri Jauh -> Kanan Jauh) ---
 // Menggunakan GPIO 1..5 (semua pin luar ESP32-S3 SuperMini)
@@ -61,12 +61,12 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define BOOT_LONG_PRESS_MS  1800    // Tahan >= 1.8 detik untuk mulai Kalibrasi 4 detik
 #define BOOT_AUTO_DELAY_MS  1000    // Jeda 1 detik sebelum mulai Auto agar tangan sempat menjauh
 
-// --- Parameter Default PID & Kecepatan ---
-#define DEFAULT_KP          38.0f
+// --- Parameter Default PID & Kecepatan (disesuaikan dari referensi kode Line-Following-Robot) ---
+#define DEFAULT_KP          22.0f
 #define DEFAULT_KI          0.0f
-#define DEFAULT_KD          18.0f
-#define DEFAULT_BASE_SPEED  135     // 0..255 (aman untuk N20)
-#define LINE_LOST_SPIN_MS   35      // Respon cepat: garis hilang >= 35ms langsung putar ke sisi terakhir garis terlihat
-#define LINE_SEARCH_SPEED   155     // Kecepatan putar cepat mencari garis (1 roda maju, 1 roda mundur)
-#define LINE_SWEEP_FLIP_MS  1200    // Jika belum ketemu dalam 1.2 detik, otomatis balik arah sapu sisi sebaliknya
+#define DEFAULT_KD          12.0f
+#define DEFAULT_BASE_SPEED  145     // Kecepatan tikungan 0..255 (lurus otomatis +25)
+#define LINE_LOST_SPIN_MS   0       // 0ms = langsung putar seketika saat semua sensor kehilangan garis (seperti referensi)
+#define LINE_SEARCH_SPEED   165     // Kecepatan putar di tempat mencari garis (1 roda maju, 1 roda mundur)
+#define LINE_SWEEP_FLIP_MS  1400    // Jika belum ketemu dalam 1.4 detik, otomatis balik arah sapu sisi sebaliknya
 #define MANUAL_WATCHDOG_MS  1200    // Auto-stop motor jika tidak ada perintah manual
