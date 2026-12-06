@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
+#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <Preferences.h>
 #include <ArduinoOTA.h>
@@ -191,6 +192,7 @@ void handleRoot() {
 String buildStatusJson(const char* devName) {
   String json = "{";
   json += "\"device\":\"" + String(devName) + "\",";
+  json += "\"staIp\":\"" + (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("")) + "\",";
   json += "\"isSimulator\":false,";
   json += "\"mode\":\"" + String(modeToStr(currentMode)) + "\",";
   json += "\"state\":\"" + robotState + "\",";
@@ -554,6 +556,52 @@ void runManualControl() {
   }
 }
 
+void handleWifiSta() {
+  sendCorsHeaders();
+  String body = server.arg("plain");
+  String ssid = extractJsonString(body, "ssid");
+  String pass = extractJsonString(body, "pass");
+  ssid.trim();
+
+  prefs.begin("lf-pid", false);
+  prefs.putString("staSsid", ssid);
+  prefs.putString("staPass", pass);
+  prefs.end();
+
+  if (ssid.length() == 0) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_AP);
+    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+    WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
+    esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
+    WiFi.setTxPower(WIFI_POWER_15dBm);
+    handleStatus();
+    return;
+  }
+
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  unsigned long t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 7000) {
+    delay(100);
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    MDNS.begin("mobil-elmo");
+    Serial.print("Terhubung ke Wi-Fi Router! IP STA: ");
+    Serial.println(WiFi.localIP());
+  } else {
+    // Matikan scan STA jika gagal agar SoftAP 192.168.4.1 tidak patah-patah
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_AP);
+    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+    WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
+  }
+  WiFi.setTxPower(WIFI_POWER_15dBm);
+  handleStatus();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(200);
@@ -563,15 +611,45 @@ void setup() {
   motors.begin();
   sensors.begin();
 
+  prefs.begin("lf-pid", true);
+  String savedStaSsid = prefs.getString("staSsid", "");
+  String savedStaPass = prefs.getString("staPass", "");
+  prefs.end();
+
   WiFi.persistent(false);
-  WiFi.mode(WIFI_AP);
+  WiFi.mode(savedStaSsid.length() > 0 ? WIFI_AP_STA : WIFI_AP);
   WiFi.setSleep(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
+
+  // Konfigurasi eksplisit IP 192.168.4.1 mencegah delay DHCP/ARP pada Windows & Android
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
-  // Bandwidth 20 MHz lebih tahan interferensi & stabil untuk koneksi HP/Laptop
   esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
-  // 11 dBm: seimbang antara jangkauan stabil dan efisiensi arus RF
-  WiFi.setTxPower(WIFI_POWER_11dBm);
+  // 15 dBm: 4x lebih kuat untuk antena keramik mungil SuperMini, tetap aman di bawah puncak 19.5 dBm
+  WiFi.setTxPower(WIFI_POWER_15dBm);
+
+  if (savedStaSsid.length() > 0) {
+    Serial.print("Mencoba konek ke Wi-Fi Router: ");
+    Serial.println(savedStaSsid);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(savedStaSsid.c_str(), savedStaPass.c_str());
+    unsigned long t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 6000) {
+      delay(100);
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.print("IP Router (STA): http://");
+      Serial.println(WiFi.localIP());
+    } else {
+      Serial.println("Router tidak terjangkau, kembali ke murni AP agar sinyal stabil.");
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_AP);
+      WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+      WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
+      WiFi.setTxPower(WIFI_POWER_15dBm);
+    }
+  }
+  MDNS.begin("mobil-elmo");
   Serial.println();
   Serial.println("=== ESP32-S3 Line Follower + Pemadam Api ===");
   Serial.print("Wi-Fi AP  : "); Serial.println(WIFI_AP_SSID);
@@ -586,6 +664,7 @@ void setup() {
   server.on("/api/pid", HTTP_POST, handlePid);
   server.on("/api/line-config", HTTP_POST, handleLineConfig);
   server.on("/api/line-calibrate", HTTP_POST, handleLineCalibrate);
+  server.on("/api/wifi-sta", HTTP_POST, handleWifiSta);
   server.on("/api/estop", HTTP_POST, handleEstop);
 
   server.on("/api/mode", HTTP_OPTIONS, handleOptions);
@@ -594,6 +673,7 @@ void setup() {
   server.on("/api/pid", HTTP_OPTIONS, handleOptions);
   server.on("/api/line-config", HTTP_OPTIONS, handleOptions);
   server.on("/api/line-calibrate", HTTP_OPTIONS, handleOptions);
+  server.on("/api/wifi-sta", HTTP_OPTIONS, handleOptions);
   server.on("/api/estop", HTTP_OPTIONS, handleOptions);
   server.on("/api/ota", HTTP_OPTIONS, handleOptions);
 

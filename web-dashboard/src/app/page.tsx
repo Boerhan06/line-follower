@@ -40,6 +40,7 @@ export default function CockpitPage() {
     savePid,
     updateLineConfig,
     calibrateLine,
+    configureStaWifi,
     triggerEstop,
     toggleSimFlame,
     retryConnect,
@@ -64,6 +65,14 @@ export default function CockpitPage() {
   } = useCockpitAudio();
   const [ipDraft, setIpDraft] = useState(espIp);
   const [ipPopoverOpen, setIpPopoverOpen] = useState(false);
+  const [staSsid, setStaSsid] = useState("Hane");
+  const [staPass, setStaPass] = useState("");
+  const [staSaving, setStaSaving] = useState(false);
+  const [staInfo, setStaInfo] = useState<string>("");
+
+  useEffect(() => {
+    setIpDraft(espIp);
+  }, [espIp]);
   const [manualSpeed, setManualSpeed] = useState(145);
   const [activeCmd, setActiveCmd] = useState<DriveCommand | null>(null);
   const activeCmdRef = useRef<DriveCommand | null>(null);
@@ -356,37 +365,110 @@ export default function CockpitPage() {
                   onClick={() => setIpPopoverOpen(false)}
                   aria-hidden="true"
                 />
-                <form
-                  onSubmit={handleApplyIp}
-                  className="fixed inset-x-3 bottom-20 z-50 flex flex-col gap-3 rounded-2xl border border-[#2c313a] bg-[#16181c] p-4 md:absolute md:inset-x-auto md:top-12 md:right-0 md:bottom-auto md:w-64 md:gap-2.5 md:p-3.5 md:shadow-xl"
-                >
-                  <label htmlFor="espIpInput" className="text-xs font-semibold text-[#d4d8e0]">
-                    IP ESP32-S3
-                  </label>
-                  <input
-                    id="espIpInput"
-                    type="text"
-                    value={ipDraft}
-                    onChange={(e) => setIpDraft(e.target.value)}
-                    placeholder="192.168.4.1"
-                    className="min-h-[42px] rounded-xl border border-[#2c313a] bg-[#0b0c0e] px-3 font-mono text-xs text-white outline-none focus:border-[#c8f135] md:min-h-[38px]"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIpPopoverOpen(false)}
-                      className="min-h-[40px] rounded-lg px-3 text-xs font-semibold text-[#8b929e] hover:text-white md:min-h-[34px]"
-                    >
-                      Tutup
-                    </button>
-                    <button
-                      type="submit"
-                      className="min-h-[40px] rounded-lg bg-[#c8f135] px-4 text-xs font-bold text-[#0b0c0e] hover:bg-[#d8fa5c] md:min-h-[34px] md:px-3.5"
-                    >
-                      Konek
-                    </button>
+                <div className="fixed inset-x-3 bottom-20 z-50 flex flex-col gap-3 rounded-2xl border border-[#2c313a] bg-[#16181c] p-4 md:absolute md:inset-x-auto md:top-12 md:right-0 md:bottom-auto md:w-72 md:p-4 md:shadow-xl">
+                  <form onSubmit={handleApplyIp} className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="espIpInput" className="text-xs font-semibold text-[#d4d8e0]">
+                        IP ESP32-S3
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setIpDraft("192.168.4.1")}
+                        className="font-mono text-[10px] text-[#c8f135] hover:underline"
+                      >
+                        Reset 192.168.4.1
+                      </button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        id="espIpInput"
+                        type="text"
+                        value={ipDraft}
+                        onChange={(e) => setIpDraft(e.target.value)}
+                        placeholder="192.168.4.1 / mobil-elmo.local"
+                        className="min-h-[40px] flex-1 rounded-xl border border-[#2c313a] bg-[#0b0c0e] px-3 font-mono text-xs text-white outline-none focus:border-[#c8f135] md:min-h-[36px]"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[40px] rounded-xl bg-[#c8f135] px-3.5 text-xs font-bold text-[#0b0c0e] hover:bg-[#d8fa5c] md:min-h-[36px]"
+                      >
+                        Konek
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Dual Mode: Sambungkan ESP32 ke Wi-Fi Rumah (misal Hane) supaya Laptop tetap online! */}
+                  <div className="border-t border-[#262a31] pt-3">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#d4d8e0]">
+                        Gabung Wi-Fi Rumah (Dual)
+                      </span>
+                      {telemetry.staIp && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIpDraft(telemetry.staIp!);
+                            setEspIp(telemetry.staIp!);
+                            setSource("ESP32");
+                          }}
+                          className="rounded bg-[#c8f135]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#c8f135]"
+                        >
+                          {telemetry.staIp}
+                        </button>
+                      )}
+                    </div>
+                    <p className="mb-2 text-[11px] leading-snug text-[#8b929e]">
+                      Agar laptop tetap konek internet tanpa perlu pindah Wi-Fi.
+                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      <input
+                        type="text"
+                        value={staSsid}
+                        onChange={(e) => setStaSsid(e.target.value)}
+                        placeholder="Nama Wi-Fi (misal: Hane)"
+                        className="min-h-[36px] rounded-xl border border-[#2c313a] bg-[#0b0c0e] px-3 text-xs text-white outline-none focus:border-[#c8f135]"
+                      />
+                      <input
+                        type="password"
+                        value={staPass}
+                        onChange={(e) => setStaPass(e.target.value)}
+                        placeholder="Password Wi-Fi"
+                        className="min-h-[36px] rounded-xl border border-[#2c313a] bg-[#0b0c0e] px-3 text-xs text-white outline-none focus:border-[#c8f135]"
+                      />
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIpPopoverOpen(false)}
+                          className="min-h-[36px] rounded-lg px-2.5 text-xs font-semibold text-[#8b929e] hover:text-white"
+                        >
+                          Tutup
+                        </button>
+                        <button
+                          type="button"
+                          disabled={staSaving}
+                          onClick={async () => {
+                            setStaSaving(true);
+                            setStaInfo("Menghubungkan (~6s)...");
+                            const res = await configureStaWifi(staSsid, staPass);
+                            setStaSaving(false);
+                            if (res.ok && res.staIp) {
+                              setStaInfo(`IP Baru: ${res.staIp} (klik untuk pakai)`);
+                              setIpDraft(res.staIp);
+                            } else {
+                              setStaInfo(staSsid ? "Gagal konek router (cek pass)" : "Dimatikan");
+                            }
+                          }}
+                          className="min-h-[36px] flex-1 rounded-xl border border-[#c8f135]/60 bg-[#c8f135]/15 px-3 text-xs font-bold text-[#c8f135] hover:bg-[#c8f135] hover:text-[#0b0c0e] disabled:opacity-50"
+                        >
+                          {staSaving ? "Konek..." : "Simpan ke ESP32"}
+                        </button>
+                      </div>
+                      {staInfo && (
+                        <p className="mt-0.5 font-mono text-[11px] text-[#c8f135]">{staInfo}</p>
+                      )}
+                    </div>
                   </div>
-                </form>
+                </div>
               </>
             )}
           </div>

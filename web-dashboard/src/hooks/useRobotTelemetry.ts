@@ -48,7 +48,22 @@ function clamp(v: number, min: number, max: number): number {
 export function useRobotTelemetry() {
   const [source, setSource] = useState<ConnectionSource>("SIMULATOR");
   const [trackPreset, setTrackPresetState] = useState<TrackPreset>("OVAL");
-  const [espIp, setEspIp] = useState<string>("192.168.4.1");
+  const [espIp, setEspIpState] = useState<string>("192.168.4.1");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("lf-esp-ip");
+      if (saved) setEspIpState(saved);
+    } catch (_) {}
+  }, []);
+
+  const setEspIp = useCallback((nextIp: string) => {
+    const cleaned = nextIp.trim().replace(/^https?:\/\//, "").replace(/\/$/, "") || "192.168.4.1";
+    setEspIpState(cleaned);
+    try {
+      window.localStorage.setItem("lf-esp-ip", cleaned);
+    } catch (_) {}
+  }, []);
   const [connected, setConnected] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -218,18 +233,34 @@ export function useRobotTelemetry() {
       if (method === "GET") {
         activePollAbortRef.current = controller;
       }
-      const timer = setTimeout(() => controller.abort(), method === "POST" ? 2200 : 2000);
+      const timer = setTimeout(() => controller.abort(), method === "POST" ? 3600 : 3400);
       const t0 = performance.now();
       const proxyUrl = `/api/esp?ip=${encodeURIComponent(espIp)}&path=${encodeURIComponent(path)}`;
 
       try {
-        const res = await fetch(proxyUrl, {
+        let res = await fetch(proxyUrl, {
           method,
           signal: controller.signal,
           headers: payload ? { "Content-Type": "application/json" } : undefined,
           body: payload ? JSON.stringify(payload) : undefined,
           cache: "no-store",
         });
+
+        // Fallback langsung dari browser ke ESP32 jika proxy gagal (text/plain = bebas preflight CORS)
+        if (!res.ok) {
+          try {
+            const directRes = await fetch(`${espBaseUrl}${path}`, {
+              method,
+              signal: controller.signal,
+              headers: payload ? { "Content-Type": "text/plain" } : undefined,
+              body: payload ? JSON.stringify(payload) : undefined,
+              cache: "no-store",
+            });
+            if (directRes.ok) {
+              res = directRes;
+            }
+          } catch (_) {}
+        }
 
         const raw = await res.json();
         const rtt = Math.round(performance.now() - t0);
@@ -275,7 +306,7 @@ export function useRobotTelemetry() {
         const errName = err instanceof Error ? err.name : "UnknownError";
         const errMsg = err instanceof Error ? err.message : String(err);
         // Jika GET sengaja dibatalkan untuk memberi jalan ke perintah POST, abaikan error
-        if (method === "GET" && errName === "AbortError" && rtt < 1800) {
+        if (method === "GET" && errName === "AbortError" && rtt < 3100) {
           return null;
         }
         const isTimeout = errName === "AbortError" || errMsg.includes("ETIMEDOUT");
@@ -683,7 +714,35 @@ export function useRobotTelemetry() {
     simRef.current.flameDetected = !simRef.current.flameDetected;
   }, []);
 
+  const configureStaWifi = useCallback(
+    async (ssid: string, pass: string): Promise<{ ok: boolean; staIp: string }> => {
+      try {
+        const res = await fetch(
+          `/api/esp?ip=${encodeURIComponent(espIp)}&path=${encodeURIComponent("/api/wifi-sta")}&timeout=9000`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ssid, pass }),
+            cache: "no-store",
+          }
+        );
+        if (!res.ok) return { ok: false, staIp: "" };
+        const data = (await res.json()) as RobotTelemetry;
+        if (data.staIp) {
+          addLog("OK", "WIFI", `ESP32 terhubung ke Wi-Fi ${ssid} -> IP: ${data.staIp}`);
+          return { ok: true, staIp: data.staIp };
+        }
+        addLog("WARN", "WIFI", ssid ? `Gagal konek ke Wi-Fi ${ssid} (cek nama/password)` : "Mode Wi-Fi Router dimatikan");
+        return { ok: !ssid, staIp: "" };
+      } catch (_) {
+        return { ok: false, staIp: "" };
+      }
+    },
+    [espIp, addLog]
+  );
+
   const retryConnect = useCallback(() => {
+    consecutiveErrRef.current = 0;
     if (source === "ESP32") {
       setLoading(true);
       espFetch("/api/status").finally(() => setLoading(false));
@@ -713,6 +772,7 @@ export function useRobotTelemetry() {
     savePid,
     updateLineConfig,
     calibrateLine,
+    configureStaWifi,
     triggerEstop,
     toggleSimFlame,
     retryConnect,

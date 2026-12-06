@@ -61,12 +61,13 @@ async function proxyToEsp(req: NextRequest) {
 
   try {
     const bodyText = req.method === "POST" ? await req.text() : undefined;
+    const customTimeout = Number(req.nextUrl.searchParams.get("timeout") || "0");
     const result = await forwardHttp(
       ip,
       path,
       req.method === "POST" ? "POST" : "GET",
       bodyText,
-      req.method === "POST" ? 2000 : 1800
+      customTimeout > 0 ? customTimeout : req.method === "POST" ? 3200 : 3000
     );
 
     return new NextResponse(result.body, {

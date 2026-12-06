@@ -19,6 +19,7 @@ export interface LineConfig {
 
 export interface RobotTelemetry {
   device: string;
+  staIp?: string;
   isSimulator: boolean;
   mode: RobotMode;
   state: string;
