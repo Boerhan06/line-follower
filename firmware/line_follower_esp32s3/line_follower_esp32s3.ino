@@ -556,8 +556,8 @@ void setup() {
   WiFi.setSleep(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
-  // Bandwidth HT20 lebih tahan interferensi & stabil untuk koneksi HP/Laptop
-  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
+  // Bandwidth 20 MHz lebih tahan interferensi & stabil untuk koneksi HP/Laptop
+  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
   // 11 dBm: seimbang antara jangkauan stabil dan efisiensi arus RF
   WiFi.setTxPower(WIFI_POWER_11dBm);
   Serial.println();
