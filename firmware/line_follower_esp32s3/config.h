@@ -26,11 +26,12 @@
 #define INVERT_MOTOR_LEFT   false
 #define INVERT_MOTOR_RIGHT  true
 
-// PWM Motor (5kHz memberikan torsi start lebih kuat & halus untuk motor N20)
+// PWM Motor (5kHz memberikan torsi start lebih kuat & halus untuk motor DC/TT/N20)
 #define MOTOR_PWM_FREQ      5000
 #define MOTOR_PWM_RES       8       // 8-bit: 0..255
 #define MOTOR_CH_LEFT       0
 #define MOTOR_CH_RIGHT      1
+#define MOTOR_RAMP_STEP     28      // Soft-start: maks perubahan PWM per 10ms (cegah lonjakan arus / brownout Wi-Fi)
 
 // --- Sensor Garis IR (5 Channel: Kiri Jauh -> Kanan Jauh) ---
 // Menggunakan GPIO 1..5 (semua pin luar ESP32-S3 SuperMini)

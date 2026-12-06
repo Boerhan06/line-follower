@@ -65,7 +65,7 @@ async function proxyToEsp(req: NextRequest) {
       path,
       req.method === "POST" ? "POST" : "GET",
       bodyText,
-      req.method === "POST" ? 1800 : 1200
+      req.method === "POST" ? 2000 : 1800
     );
 
     return new NextResponse(result.body, {

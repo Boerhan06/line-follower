@@ -36,15 +36,16 @@ public:
   }
 
   // Kecepatan: -255 (mundur penuh) sampai +255 (maju penuh)
+  // Dilengkapi soft-start ramp agar lonjakan arus start/balik arah motor tidak memicu brownout Wi-Fi
   void drive(int leftSpeed, int rightSpeed) {
     leftSpeed = constrain(leftSpeed, -255, 255);
     rightSpeed = constrain(rightSpeed, -255, 255);
 
-    lastLeft_ = leftSpeed;
-    lastRight_ = rightSpeed;
+    lastLeft_ = rampToward(lastLeft_, leftSpeed, MOTOR_RAMP_STEP);
+    lastRight_ = rampToward(lastRight_, rightSpeed, MOTOR_RAMP_STEP);
 
-    int l = INVERT_MOTOR_LEFT ? -leftSpeed : leftSpeed;
-    int r = INVERT_MOTOR_RIGHT ? -rightSpeed : rightSpeed;
+    int l = INVERT_MOTOR_LEFT ? -lastLeft_ : lastLeft_;
+    int r = INVERT_MOTOR_RIGHT ? -lastRight_ : lastRight_;
 
     setChannel(PIN_MOTOR_AIN1, PIN_MOTOR_AIN2, PIN_MOTOR_PWMA, MOTOR_CH_LEFT, l);
     setChannel(PIN_MOTOR_BIN1, PIN_MOTOR_BIN2, PIN_MOTOR_PWMB, MOTOR_CH_RIGHT, r);
@@ -80,6 +81,12 @@ public:
 private:
   int lastLeft_ = 0;
   int lastRight_ = 0;
+
+  static int rampToward(int current, int target, int maxStep) {
+    if (target > current + maxStep) return current + maxStep;
+    if (target < current - maxStep) return current - maxStep;
+    return target;
+  }
 
   void setChannel(uint8_t in1, uint8_t in2, uint8_t pwmPin, uint8_t ch, int speed) {
     if (speed > 0) {

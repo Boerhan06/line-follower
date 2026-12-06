@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WebServer.h>
 #include <Preferences.h>
 #include <ArduinoOTA.h>
@@ -529,11 +530,13 @@ void setup() {
   motors.begin();
   sensors.begin();
 
+  WiFi.persistent(false);
   WiFi.mode(WIFI_AP);
   WiFi.setSleep(false);
-  WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL);
-  // Turunkan daya pancar Wi-Fi ke 11 dBm (tetap kuat 10-15m, ESP32-S3 jauh lebih adem & hemat baterai)
-  WiFi.setTxPower(WIFI_POWER_11dBm);
+  esp_wifi_set_ps(WIFI_PS_NONE);
+  WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
+  // Daya pancar 8.5 dBm tetap kuat 10m+ indoor, tapi pangkas lonjakan arus RF ~45% agar tidak brownout saat motor start
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
   Serial.println();
   Serial.println("=== ESP32-S3 Line Follower + Pemadam Api ===");
   Serial.print("Wi-Fi AP  : "); Serial.println(WIFI_AP_SSID);

@@ -68,6 +68,7 @@ export function useRobotTelemetry() {
   const lastErrLogRef = useRef<string>("");
   const wasConnectedRef = useRef<boolean>(false);
   const lastUptimeRef = useRef<number>(0);
+  const consecutiveErrRef = useRef<number>(0);
 
   const addLog = useCallback((level: LogLevel, sourceTag: string, message: string, detail?: string) => {
     const now = new Date();
@@ -215,7 +216,7 @@ export function useRobotTelemetry() {
       if (method === "GET") {
         activePollAbortRef.current = controller;
       }
-      const timer = setTimeout(() => controller.abort(), method === "POST" ? 2000 : 1400);
+      const timer = setTimeout(() => controller.abort(), method === "POST" ? 2200 : 2000);
       const t0 = performance.now();
       const proxyUrl = `/api/esp?ip=${encodeURIComponent(espIp)}&path=${encodeURIComponent(path)}`;
 
@@ -238,6 +239,7 @@ export function useRobotTelemetry() {
         }
 
         const data = raw as RobotTelemetry;
+        consecutiveErrRef.current = 0;
         setLatencyMs(rtt);
 
         // Deteksi otomatis ESP32-S3 restart / brownout dari penurunan uptimeMs
@@ -271,10 +273,17 @@ export function useRobotTelemetry() {
         const errName = err instanceof Error ? err.name : "UnknownError";
         const errMsg = err instanceof Error ? err.message : String(err);
         // Jika GET sengaja dibatalkan untuk memberi jalan ke perintah POST, abaikan error
-        if (method === "GET" && errName === "AbortError" && rtt < 1300) {
+        if (method === "GET" && errName === "AbortError" && rtt < 1800) {
           return null;
         }
         const isTimeout = errName === "AbortError" || errMsg.includes("ETIMEDOUT");
+        consecutiveErrRef.current += 1;
+
+        // Toleransi 2x hiccup GET singkat sebelum menampilkan status Terputus agar tidak gampang putus
+        if (method === "GET" && wasConnectedRef.current && consecutiveErrRef.current < 3) {
+          return null;
+        }
+
         wasConnectedRef.current = false;
         setConnected(false);
 
