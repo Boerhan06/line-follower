@@ -190,6 +190,12 @@ String buildStatusJson(const char* devName) {
           String(sensors.lineAt(2)) + "," +
           String(sensors.lineAt(3)) + "," +
           String(sensors.lineAt(4)) + "],";
+  json += "\"lineRaw\":[" +
+          String(sensors.lineRawAt(0)) + "," +
+          String(sensors.lineRawAt(1)) + "," +
+          String(sensors.lineRawAt(2)) + "," +
+          String(sensors.lineRawAt(3)) + "," +
+          String(sensors.lineRawAt(4)) + "],";
   json += "\"lineEnabled\":" + String(sensors.lineEnabled() ? "true" : "false") + ",";
   json += "\"lineActiveLow\":" + String(sensors.lineActiveLow() ? "true" : "false") + ",";
   json += "\"lineSensitivity\":" + String(sensors.sensitivityPct()) + ",";

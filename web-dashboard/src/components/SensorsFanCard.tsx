@@ -53,19 +53,24 @@ export function SensorsFanCard({
         </span>
       </div>
 
-      {/* Interactive 5-Channel IR Strip (Click S1..S5 to enable/disable channel) */}
-      <div className="mb-2.5 grid grid-cols-5 gap-2" role="group" aria-label="Kontrol 5 channel sensor garis">
+      {/* Interactive 5-Channel IR Strip (Click S1..S5 to enable/disable channel + live raw ADC) */}
+      <div className="mb-2.5 grid grid-cols-5 gap-1.5 md:gap-2" role="group" aria-label="Kontrol 5 channel sensor garis">
         {telemetry.lineSensors.map((val, idx) => {
           const chEnabled = Boolean(lineMask[idx]) && lineEnabled;
           const active = Boolean(val) && chEnabled;
+          const rawVal = telemetry.lineRaw?.[idx];
           return (
             <button
               key={idx}
               type="button"
               onClick={() => toggleChannel(idx)}
               aria-pressed={chEnabled}
-              title={chEnabled ? `S${idx + 1} aktif (klik untuk matikan)` : `S${idx + 1} nonaktif (klik untuk aktifkan)`}
-              className={`flex h-10 items-center justify-center rounded-xl border text-xs font-bold transition ${
+              title={
+                chEnabled
+                  ? `S${idx + 1} aktif${rawVal !== undefined ? ` · ADC ${rawVal}` : ""} (klik untuk matikan)`
+                  : `S${idx + 1} nonaktif (klik untuk aktifkan)`
+              }
+              className={`flex h-12 flex-col items-center justify-center rounded-xl border transition ${
                 !chEnabled
                   ? "border-[#23272e] bg-[#111317] text-[#4b5260] line-through"
                   : active
@@ -73,7 +78,14 @@ export function SensorsFanCard({
                     : "border-[#2a2e37] bg-[#1e2127] text-[#d4d8e0] hover:border-[#c8f135]"
               }`}
             >
-              S{idx + 1}
+              <span className="text-xs leading-tight font-bold">S{idx + 1}</span>
+              <span
+                className={`mt-0.5 font-mono text-[9px] leading-none tabular-nums ${
+                  active ? "text-[#0b0c0e]/75 font-semibold" : "text-[#8b929e]"
+                }`}
+              >
+                {rawVal !== undefined ? rawVal : "--"}
+              </span>
             </button>
           );
         })}

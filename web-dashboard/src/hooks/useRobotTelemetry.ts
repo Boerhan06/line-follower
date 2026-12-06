@@ -21,6 +21,7 @@ const INITIAL_TELEMETRY: RobotTelemetry = {
   mode: "IDLE",
   state: "SIAGA",
   lineSensors: [0, 0, 1, 0, 0],
+  lineRaw: [3420, 3380, 410, 3410, 3450],
   lineEnabled: true,
   lineActiveLow: true,
   lineSensitivity: 50,
@@ -463,12 +464,18 @@ export function useRobotTelemetry() {
         addLog("OK", "SIM", "Kalibrasi 5 sensor garis selesai (4 detik)");
       }
 
+      const lineRaw = lineSensors.map((v) => {
+        const isLowVal = s.lineActiveLow ? Boolean(v) : !v;
+        return isLowVal ? 420 : 3480;
+      }) as [number, number, number, number, number];
+
       const nextTelemetry: RobotTelemetry = {
         device: "ESP32-S3 SuperMini (Sim)",
         isSimulator: true,
         mode: s.mode,
         state: isSimCalibrating ? "KALIBRASI GARIS" : s.state,
         lineSensors,
+        lineRaw,
         lineEnabled: s.lineEnabled,
         lineActiveLow: s.lineActiveLow,
         lineSensitivity: s.lineSensitivity,

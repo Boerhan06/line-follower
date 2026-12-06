@@ -27,7 +27,7 @@ const uint8_t IR_PINS[5] = {1, 2, 3, 4, 5};
 #define LINE_ACTIVE_LOW     true  // true = sensor LOW saat di garis hitam (umum TCRT5000)
 #define FLAME_ACTIVE_LOW    true  // true = sensor api LOW saat mendeteksi api
 #define INVERT_MOTOR_LEFT   false // Ubah true jika motor kiri mundur saat harusnya maju
-#define INVERT_MOTOR_RIGHT  false // Ubah true jika motor kanan mundur saat harusnya maju
+#define INVERT_MOTOR_RIGHT  true  // Motor kanan dibalik agar sejajar dengan motor kiri
 
 // --- 3. PARAMETER PID & KECEPATAN (SESUAIKAN DENGAN LINTASAN) ---
 const float KP = 38.0f;           // Respons belok (naikkan jika kurang tajam)

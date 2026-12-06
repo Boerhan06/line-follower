@@ -24,7 +24,7 @@
 
 // Set true jika arah putaran motor terbalik saat maju
 #define INVERT_MOTOR_LEFT   false
-#define INVERT_MOTOR_RIGHT  false
+#define INVERT_MOTOR_RIGHT  true
 
 // PWM Motor (5kHz memberikan torsi start lebih kuat & halus untuk motor N20)
 #define MOTOR_PWM_FREQ      5000

@@ -22,6 +22,7 @@ export interface RobotTelemetry {
   mode: RobotMode;
   state: string;
   lineSensors: [number, number, number, number, number];
+  lineRaw?: [number, number, number, number, number];
   lineEnabled?: boolean;
   lineActiveLow?: boolean;
   lineSensitivity?: number;
