@@ -222,10 +222,27 @@ export function useRobotTelemetry() {
   );
 
   const espBaseUrl = `http://${espIp.replace(/^https?:\/\//, "").replace(/\/$/, "")}`;
+  const cleanEspHost = espIp.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const reqChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const pendingDriveRef = useRef<{ cmd: DriveCommand; speed: number } | null>(null);
   const busyCountRef = useRef<number>(0);
   const activePollAbortRef = useRef<AbortController | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const wsConnectedRef = useRef<boolean>(false);
+  const wsPingSentAtRef = useRef<number>(0);
+
+  const wsSend = useCallback((payload: object): boolean => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify(payload));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  }, []);
 
   const performEspRequest = useCallback(
     async (path: string, method: "GET" | "POST" = "GET", payload?: object): Promise<RobotTelemetry | null> => {
@@ -364,12 +381,93 @@ export function useRobotTelemetry() {
     [performEspRequest]
   );
 
-  // Main Polling / Simulation Loop
+  // Main Polling / WebSocket / Simulation Loop
   useEffect(() => {
     if (source === "ESP32") {
+      let disposed = false;
+      let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+      let wsPingTimer: ReturnType<typeof setInterval> | null = null;
+
+      const connectWs = () => {
+        if (disposed || typeof window === "undefined") return;
+        // Browser memblokir ws:// dari halaman https:// -> biarkan fallback HTTP
+        if (window.location.protocol === "https:") return;
+
+        try {
+          const ws = new WebSocket(`ws://${cleanEspHost}:81`);
+          wsRef.current = ws;
+
+          ws.onopen = () => {
+            if (disposed) {
+              ws.close();
+              return;
+            }
+            wsConnectedRef.current = true;
+            wasConnectedRef.current = true;
+            consecutiveErrRef.current = 0;
+            lastErrLogRef.current = "";
+            setConnected(true);
+            setLoading(false);
+            setErrorMsg(null);
+            addLog("OK", "WS", `WebSocket aktif: ws://${cleanEspHost}:81 (mode cepat)`);
+            wsPingSentAtRef.current = performance.now();
+            ws.send(JSON.stringify({ type: "PING", t: Math.round(wsPingSentAtRef.current) }));
+          };
+
+          ws.onmessage = (ev) => {
+            if (disposed || typeof ev.data !== "string") return;
+            try {
+              const raw = JSON.parse(ev.data);
+              if (raw?.type === "PONG") {
+                const rtt = Math.max(1, Math.round(performance.now() - wsPingSentAtRef.current));
+                setLatencyMs(rtt);
+                return;
+              }
+              const data = raw as RobotTelemetry;
+              if (lastUptimeRef.current > 2000 && data.uptimeMs < lastUptimeRef.current - 1000) {
+                addLog(
+                  "WARN",
+                  "BROWNOUT",
+                  `ESP32-S3 terdeteksi RESTART mendadak! Uptime turun ${(lastUptimeRef.current / 1000).toFixed(1)}s -> ${(data.uptimeMs / 1000).toFixed(1)}s`,
+                  "Tegangan baterai / Buck 5V drop sesaat saat motor menarik arus awal."
+                );
+              }
+              lastUptimeRef.current = data.uptimeMs;
+              setConnected(true);
+              setErrorMsg(null);
+              setTelemetry(data);
+              updateDeadReckoning(data.leftPwm, data.rightPwm, data.lineError, data.flameDetected);
+            } catch (_) {}
+          };
+
+          ws.onclose = () => {
+            if (wsRef.current === ws) wsRef.current = null;
+            wsConnectedRef.current = false;
+            if (!disposed) {
+              wsReconnectTimer = setTimeout(connectWs, 3000);
+            }
+          };
+
+          ws.onerror = () => {
+            ws.close();
+          };
+        } catch (_) {}
+      };
+
+      connectWs();
+
+      wsPingTimer = setInterval(() => {
+        if (wsConnectedRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+          wsPingSentAtRef.current = performance.now();
+          wsRef.current.send(JSON.stringify({ type: "PING", t: Math.round(wsPingSentAtRef.current) }));
+        }
+      }, 2000);
+
       setLoading(true);
       espFetch("/api/status").finally(() => setLoading(false));
       const id = setInterval(() => {
+        // Saat WebSocket aktif, hentikan polling HTTP agar ESP32 super ringan & responsif
+        if (wsConnectedRef.current) return;
         if (pendingDriveRef.current) {
           const next = pendingDriveRef.current;
           pendingDriveRef.current = null;
@@ -378,7 +476,18 @@ export function useRobotTelemetry() {
         }
         espFetch("/api/status");
       }, 650);
-      return () => clearInterval(id);
+
+      return () => {
+        disposed = true;
+        clearInterval(id);
+        if (wsPingTimer) clearInterval(wsPingTimer);
+        if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+        wsConnectedRef.current = false;
+        if (wsRef.current) {
+          wsRef.current.close();
+          wsRef.current = null;
+        }
+      };
     }
 
     // Built-in Simulator Loop (10 Hz)
@@ -546,12 +655,16 @@ export function useRobotTelemetry() {
     }, 50);
 
     return () => clearInterval(id);
-  }, [source, espFetch, updateDeadReckoning]);
+  }, [source, cleanEspHost, espFetch, updateDeadReckoning, addLog]);
 
   // --- Commands ---
   const setMode = useCallback(
     async (mode: RobotMode) => {
       if (source === "ESP32") {
+        if (wsSend({ type: "MODE", mode })) {
+          addLog("OK", "WS", `Mode -> ${mode}`);
+          return;
+        }
         addLog("INFO", "CMD", `Mengirim ubah mode -> ${mode}`);
         const res = await espFetch("/api/mode", "POST", { mode });
         if (res) addLog("OK", "MODE", `Mode aktif: ${res.mode} (${res.state})`);
@@ -571,12 +684,15 @@ export function useRobotTelemetry() {
       }
       addLog("INFO", "SIM", `Mode Simulator diubah ke ${mode}`);
     },
-    [source, espFetch, addLog]
+    [source, wsSend, espFetch, addLog]
   );
 
   const sendDrive = useCallback(
     async (cmd: DriveCommand, speed: number) => {
       if (source === "ESP32") {
+        if (wsSend({ type: "DRIVE", cmd, speed })) {
+          return;
+        }
         // Jika antrian sedang sibuk dan bukan STOP, simpan sebagai perintah terbaru (coalescing)
         if (busyCountRef.current > 0 && cmd !== "STOP") {
           pendingDriveRef.current = { cmd, speed };
@@ -599,12 +715,16 @@ export function useRobotTelemetry() {
       simRef.current.manualSpeed = clamp(Math.round(speed), 40, 255);
       simRef.current.lastManualAt = Date.now();
     },
-    [source, espFetch, addLog]
+    [source, wsSend, espFetch, addLog]
   );
 
   const setFan = useCallback(
     async (on: boolean, pwm: number) => {
       if (source === "ESP32") {
+        if (wsSend({ type: "FAN", on, pwm })) {
+          addLog("OK", "WS", `Kipas MOSFET ${on ? `ON (${pwm}%)` : "OFF"}`);
+          return;
+        }
         const res = await espFetch("/api/fan", "POST", { on, pwm });
         if (res) {
           addLog("OK", "FAN", `Kipas MOSFET ${on ? `ON (${pwm}%)` : "OFF"}`, `Status ESP32: fanOn=${res.fanOn}, fanPwm=${res.fanPwm}%`);
@@ -616,12 +736,16 @@ export function useRobotTelemetry() {
       simRef.current.fanPwm = simRef.current.fanOn ? simRef.current.fanTargetPwm : 0;
       addLog("INFO", "SIM", `Kipas Simulator ${on ? `ON (${pwm}%)` : "OFF"}`);
     },
-    [source, espFetch, addLog]
+    [source, wsSend, espFetch, addLog]
   );
 
   const savePid = useCallback(
     async (pid: PidConfig, baseSpeed: number) => {
       if (source === "ESP32") {
+        if (wsSend({ type: "PID", ...pid, baseSpeed })) {
+          addLog("OK", "WS", `PID tersimpan ke Flash NVS (Kp=${pid.kp}, Ki=${pid.ki}, Kd=${pid.kd}, Base=${baseSpeed})`);
+          return true;
+        }
         const res = await espFetch("/api/pid", "POST", { ...pid, baseSpeed });
         if (res) {
           addLog(
@@ -643,7 +767,7 @@ export function useRobotTelemetry() {
       addLog("OK", "SIM", `PID Simulator diperbarui`, `Kp=${pid.kp}, Ki=${pid.ki}, Kd=${pid.kd}, BasePWM=${baseSpeed}`);
       return true;
     },
-    [source, espFetch, addLog]
+    [source, wsSend, espFetch, addLog]
   );
 
   const updateLineConfig = useCallback(
@@ -652,6 +776,10 @@ export function useRobotTelemetry() {
       const thr = cfg.threshold;
       if (source === "ESP32") {
         const payload = thr !== undefined ? { ...cfg, sensitivity: sens, threshold: thr } : { ...cfg, sensitivity: sens };
+        if (wsSend({ type: "LINE", ...payload })) {
+          addLog("OK", "WS", `Sensor garis diperbarui (${cfg.activeLow ? "Hitam" : "Putih"}${thr !== undefined ? `, Thr ${thr}` : ""})`);
+          return;
+        }
         const res = await espFetch("/api/line-config", "POST", payload);
         if (res) {
           addLog(
@@ -675,11 +803,15 @@ export function useRobotTelemetry() {
         `Mask: [${cfg.mask.join(",")}]`
       );
     },
-    [source, espFetch, addLog]
+    [source, wsSend, espFetch, addLog]
   );
 
   const calibrateLine = useCallback(async () => {
     if (source === "ESP32") {
+      if (wsSend({ type: "CAL" })) {
+        addLog("INFO", "WS", "Kalibrasi 4 detik dimulai! Geser mobil kiri-kanan di atas garis hitam & lantai putih.");
+        return;
+      }
       const res = await espFetch("/api/line-calibrate", "POST", {});
       if (res) {
         addLog(
@@ -693,10 +825,14 @@ export function useRobotTelemetry() {
     simRef.current.mode = "IDLE";
     simRef.current.lineCalEndAt = Date.now() + 4000;
     addLog("INFO", "SIM", "Simulasi kalibrasi 4 detik dimulai...");
-  }, [source, espFetch, addLog]);
+  }, [source, wsSend, espFetch, addLog]);
 
   const triggerEstop = useCallback(async () => {
     if (source === "ESP32") {
+      if (wsSend({ type: "ESTOP" })) {
+        addLog("WARN", "WS", "Emergency Stop dikirim (instan via WebSocket)");
+        return;
+      }
       const res = await espFetch("/api/estop", "POST", {});
       addLog("WARN", "ESTOP", "Emergency Stop dikirim ke ESP32-S3", res ? `State: ${res.state} | L:${res.leftPwm} R:${res.rightPwm}` : "Tidak ada respon balasan");
       return;
@@ -708,7 +844,7 @@ export function useRobotTelemetry() {
     simRef.current.fanPwm = 0;
     simRef.current.state = "DARURAT BERHENTI";
     addLog("WARN", "SIM", "Emergency Stop diaktifkan (Simulator)");
-  }, [source, espFetch, addLog]);
+  }, [source, wsSend, espFetch, addLog]);
 
   const toggleSimFlame = useCallback(() => {
     simRef.current.flameDetected = !simRef.current.flameDetected;

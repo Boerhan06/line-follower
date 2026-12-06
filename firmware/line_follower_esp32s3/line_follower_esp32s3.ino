@@ -10,6 +10,7 @@
 #include "motor_tb6612.h"
 #include "sensors.h"
 #include "dashboard.h"
+#include "ws_server.h"
 
 enum RobotMode {
   MODE_IDLE = 0,
@@ -20,7 +21,9 @@ enum RobotMode {
 MotorTB6612 motors;
 RobotSensors sensors;
 WebServer server(80);
+SimpleWSServer wsServer(81);
 Preferences prefs;
+unsigned long lastWsPushAt = 0;
 
 // State robot
 RobotMode currentMode = MODE_IDLE;
@@ -556,6 +559,142 @@ void runManualControl() {
   }
 }
 
+void handleWsMessage(const String& body) {
+  String type = extractJsonString(body, "type");
+  type.toUpperCase();
+
+  if (type == "PING") {
+    float tVal = 0;
+    extractJsonFloat(body, "t", tVal);
+    wsServer.sendText("{\"type\":\"PONG\",\"t\":" + String((unsigned long)tVal) + "}");
+    return;
+  }
+
+  if (type == "DRIVE") {
+    String cmd = extractJsonString(body, "cmd");
+    cmd.toUpperCase();
+    float spdF = (float)manualSpeed;
+    if (extractJsonFloat(body, "speed", spdF)) {
+      manualSpeed = constrain((int)spdF, 40, 255);
+    }
+    if (cmd.length() > 0) {
+      currentMode = MODE_MANUAL;
+      extinguishing = false;
+      manualCmd = cmd;
+      lastManualCmdAt = millis();
+      if (cmd == "STOP") motors.brake();
+    }
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+    return;
+  }
+
+  if (type == "MODE") {
+    String m = extractJsonString(body, "mode");
+    m.toUpperCase();
+    pidIntegral = 0.0f;
+    pidLastError = 0.0f;
+    lineLostSince = 0;
+    extinguishing = false;
+    if (m == "AUTO") {
+      currentMode = MODE_AUTO;
+      robotState = "MENGIKUTI GARIS";
+    } else if (m == "MANUAL") {
+      currentMode = MODE_MANUAL;
+      manualCmd = "STOP";
+      motors.stop();
+      robotState = "KONTROL MANUAL";
+    } else {
+      currentMode = MODE_IDLE;
+      motors.stop();
+      sensors.setFan(false, 0);
+      robotState = "SIAGA";
+    }
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+    return;
+  }
+
+  if (type == "FAN") {
+    bool on = sensors.fanOn();
+    float pwmF = (float)fanTargetPwm;
+    extractJsonBool(body, "on", on);
+    if (extractJsonFloat(body, "pwm", pwmF)) {
+      fanTargetPwm = constrain((int)pwmF, 0, 100);
+    }
+    sensors.setFan(on, fanTargetPwm);
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+    return;
+  }
+
+  if (type == "PID") {
+    float v = 0;
+    if (extractJsonFloat(body, "kp", v)) kp = constrain(v, 0.0f, 200.0f);
+    if (extractJsonFloat(body, "ki", v)) ki = constrain(v, 0.0f, 50.0f);
+    if (extractJsonFloat(body, "kd", v)) kd = constrain(v, 0.0f, 200.0f);
+    if (extractJsonFloat(body, "baseSpeed", v)) baseSpeed = constrain((int)v, 40, 255);
+    pidIntegral = 0.0f;
+    savePidToFlash();
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+    return;
+  }
+
+  if (type == "LINE") {
+    bool enabled = sensors.lineEnabled();
+    bool activeLow = sensors.lineActiveLow();
+    float sensF = (float)sensors.sensitivityPct();
+    float thrF = -1.0f;
+    uint8_t mask[LINE_SENSOR_COUNT];
+    for (int i = 0; i < LINE_SENSOR_COUNT; i++) mask[i] = sensors.lineMaskAt(i);
+    extractJsonBool(body, "enabled", enabled);
+    extractJsonBool(body, "activeLow", activeLow);
+    extractJsonFloat(body, "sensitivity", sensF);
+    bool hasThr = extractJsonFloat(body, "threshold", thrF);
+
+    int mIdx = body.indexOf("\"mask\"");
+    if (mIdx >= 0) {
+      int lb = body.indexOf('[', mIdx);
+      int rb = body.indexOf(']', lb);
+      if (lb >= 0 && rb > lb) {
+        String arrStr = body.substring(lb + 1, rb);
+        int pos = 0;
+        for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+          int comma = arrStr.indexOf(',', pos);
+          String tok = (comma >= 0) ? arrStr.substring(pos, comma) : arrStr.substring(pos);
+          tok.trim();
+          if (tok.length() > 0) mask[i] = (tok.toInt() != 0) ? 1 : 0;
+          if (comma < 0) break;
+          pos = comma + 1;
+        }
+      }
+    }
+    sensors.setLineConfig(enabled, activeLow, mask, (int)sensF, hasThr ? (int)thrF : -1);
+    saveLineConfigToFlash();
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+    return;
+  }
+
+  if (type == "CAL") {
+    currentMode = MODE_IDLE;
+    extinguishing = false;
+    manualCmd = "STOP";
+    motors.brake();
+    sensors.setFan(false, 0);
+    sensors.startCalibration(4000);
+    robotState = "KALIBRASI GARIS";
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+    return;
+  }
+
+  if (type == "ESTOP") {
+    currentMode = MODE_IDLE;
+    extinguishing = false;
+    manualCmd = "STOP";
+    motors.brake();
+    sensors.setFan(false, 0);
+    robotState = "DARURAT BERHENTI";
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+  }
+}
+
 void handleWifiSta() {
   sendCorsHeaders();
   String body = server.arg("plain");
@@ -727,6 +866,9 @@ void setup() {
   );
 
   server.begin();
+  wsServer.onMessage(handleWsMessage);
+  wsServer.begin();
+  Serial.println("WebSocket : ws://" + WiFi.softAPIP().toString() + ":81");
 
   // --- Wi-Fi OTA (Upload firmware nirkabel dari Arduino IDE) ---
   ArduinoOTA.setHostname("Mobil-Elmo");
@@ -802,10 +944,15 @@ void loop() {
     ArduinoOTA.handle();
   }
   server.handleClient();
+  wsServer.poll();
   pollUsbSerial();
   pollBootButton();
 
   unsigned long now = millis();
+  if (wsServer.hasClient() && (now - lastWsPushAt >= 120)) {
+    lastWsPushAt = now;
+    wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+  }
   if (now - lastControlTick >= 10) { // Loop kontrol 100 Hz
     float dt = (now - lastControlTick) / 1000.0f;
     lastControlTick = now;
