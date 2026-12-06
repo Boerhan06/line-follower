@@ -28,6 +28,71 @@
 
 ---
 
+## Alur Kinerja Kode (Flowchart)
+
+### 1. Alur Kerja Firmware ESP32-S3 (`line_follower_esp32s3.ino`)
+
+```mermaid
+flowchart TD
+    START(["Power ON / Reset ESP32-S3"]) --> SETUP["Setup: Load PID & Kalibrasi dari Flash NVS"]
+    SETUP --> INIT["Init TB6612FNG (PWM 5kHz), 5x Sensor IR (ADC1), Sensor Api, Kipas MOSFET"]
+    INIT --> NET["Aktifkan Wi-Fi AP LineFollower-S3 (192.168.4.1, 11dBm), HTTP API, OTA & USB Serial"]
+    NET --> LOOP["Loop Utama"]
+
+    LOOP --> REQ["Tangani Request HTTP API, OTA, & Perintah USB Serial"]
+    REQ --> READ["Baca 5x Sensor IR (ADC 0-4095) & Sensor Api"]
+    READ --> ISCAL{"Sedang Kalibrasi 4 Detik?"}
+
+    ISCAL -- "Ya" --> CALRUN["Rekam min & max tiap sensor S1-S5; simpan ke Flash NVS setelah 4s"]
+    CALRUN --> LOOP
+
+    ISCAL -- "Tidak" --> ERR["Hitung threshold sensitivitas & lineError (-2.0 s.d. +2.0 / recovery +-2.5)"]
+    ERR --> MODE{"Mode Robot Aktif?"}
+
+    MODE -- "IDLE / E-STOP" --> MIDLE["Motor Stop / Brake; Kipas sesuai perintah manual"]
+    MIDLE --> LOOP
+
+    MODE -- "MANUAL" --> WDOG{"Watchdog > 1.2 detik?"}
+    WDOG -- "Ya" --> MSTOP["Auto-Stop Motor (Keamanan)"]
+    WDOG -- "Tidak" --> MDRV["Jalankan Arah Manual (Maju/Mundur/Kiri/Kanan) ke TB6612FNG"]
+    MSTOP --> LOOP
+    MDRV --> LOOP
+
+    MODE -- "AUTO" --> FLAME{"Sensor Api Terdeteksi?"}
+    FLAME -- "Ya" --> EXT["Rem Motor (Brake) & Nyalakan Kipas MOSFET 100%"]
+    EXT --> LOOP
+
+    FLAME -- "Tidak" --> COOL{"Baru Selesai Padam (< 1.5s)?"}
+    COOL -- "Ya" --> COOLRUN["Tahan Rem & Cooldown Kipas 1.5 detik"]
+    COOLRUN --> LOOP
+
+    COOL -- "Tidak" --> LINEON{"Sensor Garis Aktif?"}
+    LINEON -- "Tidak" --> LOFF["Hentikan Motor (SENSOR GARIS MATI)"]
+    LOFF --> LOOP
+    LINEON -- "Ya" --> PID["Hitung PID: corr = Kp*e + Ki*int + Kd*deriv"]
+    PID --> DRIVE["Kirim PWM Kiri (base+corr) & Kanan (base-corr, invert kanan) ke Motor N20"]
+    DRIVE --> LOOP
+```
+
+### 2. Alur Komunikasi Dashboard Web & Simulator
+
+```mermaid
+flowchart LR
+    USER["Pengguna (HP / Laptop / Stick PS / Keyboard)"] --> UI["Kokpit Web Next.js (3D Three.js, Peta, Grafik, Audio)"]
+    UI --> HOOK["useRobotTelemetry (Antrian 1-per-1, POST prioritas batalkan GET)"]
+    HOOK --> SRC{"Sumber Data?"}
+
+    SRC -- "Simulator" --> SIM["Fisika 2D (Oval / Angka 8) & 5 Sensor Virtual"]
+    SIM --> UI
+
+    SRC -- "Wi-Fi ESP32" --> PROXY["Next.js Proxy /api/esp (IPv4, Connection: close)"]
+    PROXY --> ESP["ESP32-S3 WebServer (192.168.4.1)"]
+    ESP --> JSON["JSON Telemetri (lineSensors, lineRaw, PWM, Flame, uptimeMs)"]
+    JSON --> HOOK
+```
+
+---
+
 ## Mulai Cepat (Quick Start)
 
 ### 1. Jalankan Dashboard Utama — Mobil Elmo Cockpit (Next.js + 3D)
