@@ -9,7 +9,7 @@
 // --- Wi-Fi Access Point (ESP32-S3 membuat Wi-Fi sendiri) ---
 #define WIFI_AP_SSID      "LineFollower-S3"
 #define WIFI_AP_PASS      "12345678"
-#define WIFI_AP_CHANNEL   1
+#define WIFI_AP_CHANNEL   6       // Channel 6 lebih jarang bentrok dengan router rumah dibanding Channel 1
 
 // --- Motor Driver TB6612FNG (2x Motor N20) ---
 // Motor A = Kiri, Motor B = Kanan
@@ -61,4 +61,6 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define DEFAULT_KI          0.0f
 #define DEFAULT_KD          18.0f
 #define DEFAULT_BASE_SPEED  135     // 0..255 (aman untuk N20)
+#define LINE_LOST_SPIN_MS   120     // Jika garis hilang >= 120ms, aktifkan mode putar di tempat mencari garis
+#define LINE_SEARCH_SPEED   115     // Kecepatan putar di tempat saat mencari garis (1 roda maju, 1 roda mundur)
 #define MANUAL_WATCHDOG_MS  1200    // Auto-stop motor jika tidak ada perintah manual

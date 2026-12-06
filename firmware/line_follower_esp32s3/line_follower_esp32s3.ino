@@ -90,10 +90,11 @@ void saveLineConfigToFlash() {
   prefs.end();
 }
 
-// PID internal
+// PID internal & pencarian garis hilang
 float pidIntegral = 0.0f;
 float pidLastError = 0.0f;
 unsigned long lastControlTick = 0;
+unsigned long lineLostSince = 0;
 
 // Pemadaman api otomatis
 bool extinguishing = false;
@@ -482,7 +483,27 @@ void runAutoControl(float dt) {
     return;
   }
 
-  // PID Line Follower
+  // Jika garis hitam hilang / habis -> putar di tempat (pivot) ke arah terakhir garis terlihat!
+  if (!sensors.lineDetected()) {
+    if (lineLostSince == 0) lineLostSince = millis();
+    if (millis() - lineLostSince >= LINE_LOST_SPIN_MS) {
+      pidIntegral = 0.0f;
+      int spin = constrain((int)(baseSpeed * 0.85f), 95, LINE_SEARCH_SPEED);
+      if (sensors.lineError() >= 0.0f) {
+        // Garis terakhir di kanan -> putar kanan di tempat (kiri maju, kanan mundur)
+        motors.drive(spin, -spin);
+      } else {
+        // Garis terakhir di kiri -> putar kiri di tempat (kiri mundur, kanan maju)
+        motors.drive(-spin, spin);
+      }
+      robotState = "MENCARI GARIS";
+      return;
+    }
+  } else {
+    lineLostSince = 0;
+  }
+
+  // PID Line Follower (garis terdeteksi)
   float error = sensors.lineError();
   pidIntegral = constrain(pidIntegral + error * dt, -30.0f, 30.0f);
   float derivative = (dt > 0.0f) ? ((error - pidLastError) / dt) : 0.0f;
@@ -493,7 +514,7 @@ void runAutoControl(float dt) {
   int rightSpeed = constrain((int)(baseSpeed - correction), -255, 255);
 
   motors.drive(leftSpeed, rightSpeed);
-  robotState = sensors.lineDetected() ? "MENGIKUTI GARIS" : "MENCARI GARIS";
+  robotState = "MENGIKUTI GARIS";
 }
 
 void runManualControl() {
@@ -535,8 +556,10 @@ void setup() {
   WiFi.setSleep(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
-  // Daya pancar 8.5 dBm tetap kuat 10m+ indoor, tapi pangkas lonjakan arus RF ~45% agar tidak brownout saat motor start
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  // Bandwidth HT20 lebih tahan interferensi & stabil untuk koneksi HP/Laptop
+  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
+  // 11 dBm: seimbang antara jangkauan stabil dan efisiensi arus RF
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   Serial.println();
   Serial.println("=== ESP32-S3 Line Follower + Pemadam Api ===");
   Serial.print("Wi-Fi AP  : "); Serial.println(WIFI_AP_SSID);
@@ -632,7 +655,9 @@ void setup() {
 }
 
 void loop() {
-  ArduinoOTA.handle();
+  if (currentMode == MODE_IDLE) {
+    ArduinoOTA.handle();
+  }
   server.handleClient();
   pollUsbSerial();
 

@@ -279,8 +279,8 @@ export function useRobotTelemetry() {
         const isTimeout = errName === "AbortError" || errMsg.includes("ETIMEDOUT");
         consecutiveErrRef.current += 1;
 
-        // Toleransi 2x hiccup GET singkat sebelum menampilkan status Terputus agar tidak gampang putus
-        if (method === "GET" && wasConnectedRef.current && consecutiveErrRef.current < 3) {
+        // Toleransi 3x hiccup GET singkat (~2-3 detik) sebelum menampilkan status Terputus agar koneksi terasa mulus
+        if (method === "GET" && wasConnectedRef.current && consecutiveErrRef.current < 4) {
           return null;
         }
 
@@ -344,7 +344,7 @@ export function useRobotTelemetry() {
           return;
         }
         espFetch("/api/status");
-      }, 500);
+      }, 650);
       return () => clearInterval(id);
     }
 
@@ -427,16 +427,20 @@ export function useRobotTelemetry() {
           } else {
             if (cnt > 0) {
               lineError = Number((sum / cnt).toFixed(2));
+              const deriv = (lineError - s.lastError) / 0.05;
+              s.lastError = lineError;
+              const corr = s.pid.kp * lineError + s.pid.kd * deriv * 0.05;
+              leftPwm = Math.round(clamp(s.baseSpeed + corr, -255, 255));
+              rightPwm = Math.round(clamp(s.baseSpeed - corr, -255, 255));
+              s.state = "MENGIKUTI GARIS";
             } else {
-              // Recovery saat garis sempat lepas
-              lineError = s.lastError >= 0 ? 2.2 : -2.2;
+              // Garis hilang: putar di tempat (pivot) mencari garis ke arah terakhir terlihat
+              lineError = s.lastError >= 0 ? 2.5 : -2.5;
+              const spin = Math.round(clamp(s.baseSpeed * 0.85, 95, 115));
+              leftPwm = lineError >= 0 ? spin : -spin;
+              rightPwm = lineError >= 0 ? -spin : spin;
+              s.state = "MENCARI GARIS";
             }
-            const deriv = (lineError - s.lastError) / 0.05;
-            s.lastError = lineError;
-            const corr = s.pid.kp * lineError + s.pid.kd * deriv * 0.05;
-            leftPwm = Math.round(clamp(s.baseSpeed + corr, -255, 255));
-            rightPwm = Math.round(clamp(s.baseSpeed - corr, -255, 255));
-            s.state = cnt > 0 ? "MENGIKUTI GARIS" : "MENCARI GARIS";
           }
         }
       } else if (s.mode === "MANUAL") {

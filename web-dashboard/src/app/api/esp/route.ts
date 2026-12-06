@@ -39,6 +39,7 @@ function forwardHttp(
       }
     );
 
+    req.setNoDelay(true);
     req.setTimeout(timeoutMs, () => {
       req.destroy(Object.assign(new Error("Request timeout"), { code: "ETIMEDOUT" }));
     });
