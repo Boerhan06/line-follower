@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RobotTelemetry, TrackPreset, TrailPoint } from "@/types/robot";
+import { getTrackPoints } from "@/lib/trackMath";
 
 interface TrajectoryMapProps {
   telemetry: RobotTelemetry;
   trail: TrailPoint[];
   heading: number;
+  preset: TrackPreset;
+  onPresetChange: (preset: TrackPreset) => void;
   distanceMeters: number;
   runSeconds: number;
   onReset: () => void;
@@ -22,12 +25,13 @@ export function TrajectoryMap({
   telemetry,
   trail,
   heading,
+  preset,
+  onPresetChange,
   distanceMeters,
   runSeconds,
   onReset,
 }: TrajectoryMapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [preset, setPreset] = useState<TrackPreset>("OVAL");
   const [zoom, setZoom] = useState<number>(65); // pixels per meter
 
   // Normalized compass angle in degrees (0 deg = straight up / North)
@@ -96,26 +100,16 @@ export function TrajectoryMap({
       sy: cy + (wy - latest.y) * zoom,
     });
 
-    // Optional reference track overlay
-    if (preset !== "NONE") {
+    // Optional reference track overlay (identik 100% dengan fisika simulator)
+    const refPts = getTrackPoints(preset);
+    if (refPts.length > 1) {
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
       ctx.lineWidth = 10;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      const samples = 80;
-      for (let i = 0; i <= samples; i++) {
-        const a = (i / samples) * Math.PI * 2;
-        let rx = 0;
-        let ry = 0;
-        if (preset === "OVAL") {
-          rx = Math.cos(a) * 1.45;
-          ry = Math.sin(a) * 0.9 - 0.9;
-        } else {
-          rx = Math.sin(a) * 1.45;
-          ry = Math.sin(a * 2) * 0.72 - 0.5;
-        }
-        const { sx, sy } = toScreen(rx, ry);
+      for (let i = 0; i < refPts.length; i++) {
+        const { sx, sy } = toScreen(refPts[i].x, refPts[i].y);
         if (i === 0) ctx.moveTo(sx, sy);
         else ctx.lineTo(sx, sy);
       }
@@ -182,16 +176,16 @@ export function TrajectoryMap({
 
   return (
     <section
-      className="flex h-full flex-col overflow-hidden rounded-[22px] border border-[#262a31] bg-[#16181c]"
+      className="flex h-full flex-col overflow-hidden rounded-xl border border-[#262a31] bg-[#16181c] md:rounded-[22px]"
       aria-labelledby="trajectoryHeading"
     >
       {/* Top Route Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-[#23272e] px-5 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1e2127] text-[#c8f135]">
+      <div className="flex items-center justify-between gap-2.5 border-b border-[#23272e] px-3.5 py-3 md:gap-3 md:px-5 md:py-4">
+        <div className="flex items-center gap-2.5 md:gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1e2127] text-[#c8f135] md:h-10 md:w-10">
             <svg
-              width="20"
-              height="20"
+              width="18"
+              height="18"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -205,7 +199,7 @@ export function TrajectoryMap({
             </svg>
           </div>
           <div>
-            <h2 id="trajectoryHeading" className="text-xl font-bold tracking-tight tabular-nums">
+            <h2 id="trajectoryHeading" className="text-lg font-bold tracking-tight tabular-nums md:text-xl">
               {distanceMeters.toFixed(2)} m
             </h2>
             <p className="text-xs text-[#8b929e] tabular-nums">
@@ -217,14 +211,14 @@ export function TrajectoryMap({
         <button
           type="button"
           onClick={onReset}
-          className="min-h-[36px] rounded-lg border border-[#2c313a] bg-[#1e2127] px-3 text-xs font-semibold text-[#d4d8e0] transition hover:border-[#c8f135] hover:text-white"
+          className="min-h-[40px] rounded-lg border border-[#2c313a] bg-[#1e2127] px-3 text-xs font-semibold text-[#d4d8e0] transition hover:border-[#c8f135] hover:text-white md:min-h-[36px]"
         >
           Reset
         </button>
       </div>
 
       {/* Live Canvas Map */}
-      <div className="relative min-h-[290px] flex-1">
+      <div className="relative min-h-[210px] flex-1 md:min-h-[290px]">
         <canvas ref={canvasRef} className="h-full w-full block" />
 
         {/* Overlay Preset & Zoom Controls */}
@@ -233,7 +227,7 @@ export function TrajectoryMap({
             <button
               key={p}
               type="button"
-              onClick={() => setPreset(p)}
+              onClick={() => onPresetChange(p)}
               aria-pressed={preset === p}
               className={`min-h-[30px] rounded-md px-2.5 text-[11px] font-semibold transition ${
                 preset === p

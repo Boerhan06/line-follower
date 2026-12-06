@@ -6,13 +6,14 @@
 class RobotSensors {
 public:
   void begin() {
+    analogReadResolution(12); // 0..4095 (GPIO 1..6 semuanya ADC1, aman bersama Wi-Fi)
     for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
-      pinMode(LINE_SENSOR_PINS[i], LINE_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
+      pinMode(LINE_SENSOR_PINS[i], lineActiveLow_ ? INPUT_PULLUP : INPUT_PULLDOWN);
+      calMin_[i] = 400;
+      calMax_[i] = 3600;
     }
 
-    if (FLAME_USE_ANALOG) {
-      analogReadResolution(12);
-    } else {
+    if (!FLAME_USE_ANALOG) {
       // INPUT_PULLUP mencegah deteksi api palsu saat sensor api belum dipasang
       pinMode(PIN_FLAME_SENSOR, FLAME_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
     }
@@ -24,29 +25,78 @@ public:
     setFan(false, 0);
   }
 
-  void update() {
-    // 1. Baca 5 sensor garis IR
+  void startCalibration(unsigned long durationMs = 4000) {
+    calibrating_ = true;
+    calEndAt_ = millis() + durationMs;
+    for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+      calMin_[i] = 4095;
+      calMax_[i] = 0;
+    }
+  }
+
+  // Mengembalikan true tepat 1 kali saat kalibrasi selesai agar .ino menyimpan ke Flash
+  bool update() {
+    bool justFinishedCal = false;
+
+    // 1. Baca 5 sensor garis IR via ADC1 (bekerja untuk modul Analog AO maupun Digital DO!)
     static const float weights[LINE_SENSOR_COUNT] = {-2.0f, -1.0f, 0.0f, 1.0f, 2.0f};
     float sum = 0.0f;
     int activeCount = 0;
 
-    for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
-      int raw = digitalRead(LINE_SENSOR_PINS[i]);
-      bool onLine = LINE_ACTIVE_LOW ? (raw == LOW) : (raw == HIGH);
-      lineState_[i] = onLine ? 1 : 0;
-      if (onLine) {
-        sum += weights[i];
-        activeCount++;
+    if (calibrating_) {
+      for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+        int raw = analogRead(LINE_SENSOR_PINS[i]);
+        lineRaw_[i] = raw;
+        if (raw < calMin_[i]) calMin_[i] = raw;
+        if (raw > calMax_[i]) calMax_[i] = raw;
+        lineState_[i] = 0;
       }
-    }
-
-    lineDetected_ = (activeCount > 0);
-    if (lineDetected_) {
-      lineError_ = sum / activeCount;
-      lastValidError_ = lineError_;
+      if ((long)(millis() - calEndAt_) >= 0) {
+        calibrating_ = false;
+        // Pastikan rentang valid jika ada sensor yang tidak sempat menyentuh garis
+        for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+          if (calMax_[i] - calMin_[i] < 250) {
+            calMin_[i] = 400;
+            calMax_[i] = 3600;
+          }
+        }
+        justFinishedCal = true;
+      }
+      lineDetected_ = false;
+      lineError_ = 0.0f;
     } else {
-      // Jika keluar garis, pertahankan arah belok terakhir untuk recovery
-      lineError_ = (lastValidError_ >= 0.0f) ? 2.5f : -2.5f;
+      for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+        int raw = analogRead(LINE_SENSOR_PINS[i]);
+        lineRaw_[i] = raw;
+
+        if (!lineEnabled_ || !lineMask_[i]) {
+          lineState_[i] = 0;
+          continue;
+        }
+
+        // Hitung ambang batas berdasarkan hasil kalibrasi + slider sensitivitas (0..100%)
+        int span = calMax_[i] - calMin_[i];
+        int thresh = (span >= 250)
+                         ? (calMin_[i] + (span * sensitivityPct_) / 100)
+                         : ((4095 * sensitivityPct_) / 100);
+
+        bool onLine = lineActiveLow_ ? (raw < thresh) : (raw > thresh);
+        lineState_[i] = onLine ? 1 : 0;
+        if (onLine) {
+          sum += weights[i];
+          activeCount++;
+        }
+      }
+
+      lineDetected_ = (activeCount > 0);
+      if (!lineEnabled_) {
+        lineError_ = 0.0f;
+      } else if (lineDetected_) {
+        lineError_ = sum / activeCount;
+        lastValidError_ = lineError_;
+      } else {
+        lineError_ = (lastValidError_ >= 0.0f) ? 2.5f : -2.5f;
+      }
     }
 
     // 2. Baca sensor api
@@ -58,6 +108,27 @@ public:
       int raw = digitalRead(PIN_FLAME_SENSOR);
       flameDetected_ = FLAME_ACTIVE_LOW ? (raw == LOW) : (raw == HIGH);
       flameRaw_ = flameDetected_ ? 4095 : 0;
+    }
+
+    return justFinishedCal;
+  }
+
+  void setLineConfig(bool enabled, bool activeLow, const uint8_t mask[LINE_SENSOR_COUNT], int sensPct) {
+    lineEnabled_ = enabled;
+    lineActiveLow_ = activeLow;
+    sensitivityPct_ = constrain(sensPct, 5, 95);
+    for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+      lineMask_[i] = mask[i] ? 1 : 0;
+      pinMode(LINE_SENSOR_PINS[i], lineActiveLow_ ? INPUT_PULLUP : INPUT_PULLDOWN);
+    }
+  }
+
+  void setCalibrationBounds(const int mins[LINE_SENSOR_COUNT], const int maxs[LINE_SENSOR_COUNT]) {
+    for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+      if (maxs[i] - mins[i] >= 250) {
+        calMin_[i] = constrain(mins[i], 0, 4095);
+        calMax_[i] = constrain(maxs[i], 0, 4095);
+      }
     }
   }
 
@@ -72,7 +143,23 @@ public:
   uint8_t lineAt(int idx) const {
     return (idx >= 0 && idx < LINE_SENSOR_COUNT) ? lineState_[idx] : 0;
   }
+  int lineRawAt(int idx) const {
+    return (idx >= 0 && idx < LINE_SENSOR_COUNT) ? lineRaw_[idx] : 0;
+  }
+  int calMinAt(int idx) const {
+    return (idx >= 0 && idx < LINE_SENSOR_COUNT) ? calMin_[idx] : 400;
+  }
+  int calMaxAt(int idx) const {
+    return (idx >= 0 && idx < LINE_SENSOR_COUNT) ? calMax_[idx] : 3600;
+  }
+  uint8_t lineMaskAt(int idx) const {
+    return (idx >= 0 && idx < LINE_SENSOR_COUNT) ? lineMask_[idx] : 1;
+  }
 
+  bool lineEnabled() const { return lineEnabled_; }
+  bool lineActiveLow() const { return lineActiveLow_; }
+  bool isCalibrating() const { return calibrating_; }
+  int sensitivityPct() const { return sensitivityPct_; }
   bool lineDetected() const { return lineDetected_; }
   float lineError() const { return lineError_; }
   bool flameDetected() const { return flameDetected_; }
@@ -82,6 +169,15 @@ public:
 
 private:
   uint8_t lineState_[LINE_SENSOR_COUNT] = {0, 0, 0, 0, 0};
+  int lineRaw_[LINE_SENSOR_COUNT] = {0, 0, 0, 0, 0};
+  int calMin_[LINE_SENSOR_COUNT] = {400, 400, 400, 400, 400};
+  int calMax_[LINE_SENSOR_COUNT] = {3600, 3600, 3600, 3600, 3600};
+  uint8_t lineMask_[LINE_SENSOR_COUNT] = {1, 1, 1, 1, 1};
+  bool lineEnabled_ = true;
+  bool lineActiveLow_ = LINE_ACTIVE_LOW;
+  int sensitivityPct_ = 50;
+  bool calibrating_ = false;
+  unsigned long calEndAt_ = 0;
   bool lineDetected_ = false;
   float lineError_ = 0.0f;
   float lastValidError_ = 0.0f;

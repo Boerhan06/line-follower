@@ -125,12 +125,12 @@ export function PidStabilityChart({ telemetry }: PidStabilityChartProps) {
 
   return (
     <section
-      className="mt-5 rounded-[22px] border border-[#262a31] bg-[#16181c] p-5"
+      className="mt-3 rounded-xl border border-[#262a31] bg-[#16181c] p-3.5 md:mt-5 md:rounded-[22px] md:p-5"
       aria-labelledby="pidChartHeading"
     >
-      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h2 id="pidChartHeading" className="text-base font-bold text-[#f4f6f8]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-3.5 md:gap-3">
+        <div className="flex items-center gap-2 md:gap-3">
+          <h2 id="pidChartHeading" className="text-sm font-semibold text-[#f4f6f8] md:text-base md:font-bold">
             Stabilitas PID
           </h2>
           <span

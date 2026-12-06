@@ -26,8 +26,8 @@
 #define INVERT_MOTOR_LEFT   false
 #define INVERT_MOTOR_RIGHT  false
 
-// PWM Motor (TB6612FNG mendukung hingga 100kHz; 20kHz senyap untuk N20)
-#define MOTOR_PWM_FREQ      20000
+// PWM Motor (5kHz memberikan torsi start lebih kuat & halus untuk motor N20)
+#define MOTOR_PWM_FREQ      5000
 #define MOTOR_PWM_RES       8       // 8-bit: 0..255
 #define MOTOR_CH_LEFT       0
 #define MOTOR_CH_RIGHT      1

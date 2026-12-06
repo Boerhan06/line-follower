@@ -11,6 +11,23 @@ interface PidTuningCardProps {
   onSave: (pid: PidConfig, baseSpeed: number) => Promise<boolean>;
 }
 
+interface PidPreset {
+  id: string;
+  label: string;
+  kp: number;
+  ki: number;
+  kd: number;
+  speed: number;
+  tip: string;
+}
+
+const PID_PRESETS: PidPreset[] = [
+  { id: "aman", label: "Aman", kp: 30, ki: 0, kd: 16, speed: 115, tip: "Tes awal & lantai licin (motor paling adem)" },
+  { id: "seimbang", label: "Seimbang", kp: 40, ki: 0, kd: 22, speed: 140, tip: "Rekomendasi utama: stabil lurus & kuat nikung" },
+  { id: "tikungan", label: "Tikungan", kp: 52, ki: 0, kd: 34, speed: 130, tip: "Khusus jalur patah / Angka 8 (anti-bablas)" },
+  { id: "racing", label: "Racing", kp: 60, ki: 0, kd: 38, speed: 180, tip: "Kecepatan tinggi untuk lintasan lebar" },
+];
+
 export function PidTuningCard({ pid, baseSpeed, isSimulator, onSave }: PidTuningCardProps) {
   const [kp, setKp] = useState(pid.kp);
   const [ki, setKi] = useState(pid.ki);
@@ -30,6 +47,19 @@ export function PidTuningCard({ pid, baseSpeed, isSimulator, onSave }: PidTuning
     }
   }, [pid, baseSpeed, synced]);
 
+  async function applyPreset(p: PidPreset) {
+    setKp(p.kp);
+    setKi(p.ki);
+    setKd(p.kd);
+    setSpeed(p.speed);
+    setSaving(true);
+    setStatusText("");
+    const ok = await onSave({ kp: p.kp, ki: p.ki, kd: p.kd }, p.speed);
+    setSaving(false);
+    setStatusText(ok ? p.label : "Gagal");
+    setTimeout(() => setStatusText(""), 2000);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -42,11 +72,11 @@ export function PidTuningCard({ pid, baseSpeed, isSimulator, onSave }: PidTuning
 
   return (
     <section
-      className="rounded-[22px] border border-[#262a31] bg-[#16181c] p-5"
+      className="rounded-xl border border-[#262a31] bg-[#16181c] p-3.5 md:rounded-[22px] md:p-5"
       aria-labelledby="pidCardHeading"
     >
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 id="pidCardHeading" className="text-base font-bold text-[#f4f6f8]">
+      <div className="mb-3 flex items-center justify-between gap-2 md:mb-3.5">
+        <h2 id="pidCardHeading" className="text-sm font-semibold text-[#f4f6f8] md:text-base md:font-bold">
           Tuning PID
         </h2>
         <span className="rounded-lg bg-[#1e2127] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#c8f135]">
@@ -54,7 +84,35 @@ export function PidTuningCard({ pid, baseSpeed, isSimulator, onSave }: PidTuning
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      {/* 1-Click PD/PID Presets */}
+      <div className="mb-3 grid grid-cols-2 gap-1.5 md:mb-4 md:gap-2" role="group" aria-label="Preset PID">
+        {PID_PRESETS.map((p) => {
+          const isActive =
+            Math.abs(kp - p.kp) < 0.1 &&
+            Math.abs(ki - p.ki) < 0.01 &&
+            Math.abs(kd - p.kd) < 0.1 &&
+            speed === p.speed;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              title={p.tip}
+              disabled={saving}
+              onClick={() => applyPreset(p)}
+              aria-pressed={isActive}
+              className={`min-h-[40px] rounded-lg border px-2 text-xs font-bold transition md:min-h-[32px] md:text-[11px] ${
+                isActive
+                  ? "border-[#c8f135] bg-[#c8f135] text-[#0b0c0e]"
+                  : "border-[#2c313a] bg-[#1e2127] text-[#d4d8e0] hover:border-[#c8f135] hover:text-white"
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-2.5 md:space-y-3.5">
         <div>
           <div className="mb-1 flex items-center justify-between text-xs">
             <label htmlFor="kpSlider" title="Proportional: ketajaman koreksi belok" className="font-semibold text-[#d4d8e0]">

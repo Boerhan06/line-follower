@@ -36,7 +36,28 @@ void loadPidFromFlash() {
   ki = prefs.getFloat("ki", DEFAULT_KI);
   kd = prefs.getFloat("kd", DEFAULT_KD);
   baseSpeed = prefs.getInt("spd", DEFAULT_BASE_SPEED);
+  bool lEn = prefs.getBool("lEn", true);
+  bool lLow = prefs.getBool("lLow", LINE_ACTIVE_LOW);
+  uint8_t lMaskBits = prefs.getUChar("lMask", 0x1F);
+  int lSens = prefs.getInt("lSens", 50);
+
+  int mins[LINE_SENSOR_COUNT];
+  int maxs[LINE_SENSOR_COUNT];
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+    char kMin[8], kMax[8];
+    snprintf(kMin, sizeof(kMin), "cMin%d", i);
+    snprintf(kMax, sizeof(kMax), "cMax%d", i);
+    mins[i] = prefs.getInt(kMin, 400);
+    maxs[i] = prefs.getInt(kMax, 3600);
+  }
   prefs.end();
+
+  uint8_t maskArr[LINE_SENSOR_COUNT];
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+    maskArr[i] = (lMaskBits & (1 << i)) ? 1 : 0;
+  }
+  sensors.setLineConfig(lEn, lLow, maskArr, lSens);
+  sensors.setCalibrationBounds(mins, maxs);
 }
 
 void savePidToFlash() {
@@ -45,6 +66,26 @@ void savePidToFlash() {
   prefs.putFloat("ki", ki);
   prefs.putFloat("kd", kd);
   prefs.putInt("spd", baseSpeed);
+  prefs.end();
+}
+
+void saveLineConfigToFlash() {
+  uint8_t bits = 0;
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+    if (sensors.lineMaskAt(i)) bits |= (1 << i);
+  }
+  prefs.begin("lf-pid", false);
+  prefs.putBool("lEn", sensors.lineEnabled());
+  prefs.putBool("lLow", sensors.lineActiveLow());
+  prefs.putUChar("lMask", bits);
+  prefs.putInt("lSens", sensors.sensitivityPct());
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+    char kMin[8], kMax[8];
+    snprintf(kMin, sizeof(kMin), "cMin%d", i);
+    snprintf(kMax, sizeof(kMax), "cMax%d", i);
+    prefs.putInt(kMin, sensors.calMinAt(i));
+    prefs.putInt(kMax, sensors.calMaxAt(i));
+  }
   prefs.end();
 }
 
@@ -124,6 +165,8 @@ void sendCorsHeaders() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.sendHeader("Access-Control-Allow-Private-Network", "true");
+  server.sendHeader("Connection", "close");
 }
 
 void handleOptions() {
@@ -147,6 +190,16 @@ String buildStatusJson(const char* devName) {
           String(sensors.lineAt(2)) + "," +
           String(sensors.lineAt(3)) + "," +
           String(sensors.lineAt(4)) + "],";
+  json += "\"lineEnabled\":" + String(sensors.lineEnabled() ? "true" : "false") + ",";
+  json += "\"lineActiveLow\":" + String(sensors.lineActiveLow() ? "true" : "false") + ",";
+  json += "\"lineSensitivity\":" + String(sensors.sensitivityPct()) + ",";
+  json += "\"lineCalibrating\":" + String(sensors.isCalibrating() ? "true" : "false") + ",";
+  json += "\"lineMask\":[" +
+          String(sensors.lineMaskAt(0)) + "," +
+          String(sensors.lineMaskAt(1)) + "," +
+          String(sensors.lineMaskAt(2)) + "," +
+          String(sensors.lineMaskAt(3)) + "," +
+          String(sensors.lineMaskAt(4)) + "],";
   json += "\"lineDetected\":" + String(sensors.lineDetected() ? "true" : "false") + ",";
   json += "\"lineError\":" + String(sensors.lineError(), 2) + ",";
   json += "\"flameDetected\":" + String(sensors.flameDetected() ? "true" : "false") + ",";
@@ -279,14 +332,18 @@ void handleMode() {
   handleStatus();
 }
 
+void runManualControl();
+
 void handleControl() {
   sendCorsHeaders();
   String body = server.arg("plain");
-  String cmd = extractJsonString(body, "cmd");
+  String cmd = server.hasArg("cmd") ? server.arg("cmd") : extractJsonString(body, "cmd");
   cmd.toUpperCase();
 
   float spd = (float)manualSpeed;
-  if (extractJsonFloat(body, "speed", spd)) {
+  if (server.hasArg("speed")) {
+    manualSpeed = constrain(server.arg("speed").toInt(), 40, 255);
+  } else if (extractJsonFloat(body, "speed", spd)) {
     manualSpeed = constrain((int)spd, 40, 255);
   }
 
@@ -296,6 +353,9 @@ void handleControl() {
 
   manualCmd = cmd.length() ? cmd : "STOP";
   lastManualCmdAt = millis();
+
+  // Terapkan langsung ke motor TB6612FNG (<1ms) agar respon JSON langsung memuat PWM terbaru
+  runManualControl();
   handleStatus();
 }
 
@@ -324,6 +384,53 @@ void handlePid() {
   if (extractJsonFloat(body, "baseSpeed", v)) baseSpeed = constrain((int)v, 40, 255);
   pidIntegral = 0.0f;
   savePidToFlash();
+  handleStatus();
+}
+
+void handleLineConfig() {
+  sendCorsHeaders();
+  String body = server.arg("plain");
+  bool enabled = sensors.lineEnabled();
+  bool activeLow = sensors.lineActiveLow();
+  float sensF = (float)sensors.sensitivityPct();
+  uint8_t mask[LINE_SENSOR_COUNT];
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++) mask[i] = sensors.lineMaskAt(i);
+
+  extractJsonBool(body, "enabled", enabled);
+  extractJsonBool(body, "activeLow", activeLow);
+  extractJsonFloat(body, "sensitivity", sensF);
+
+  // Parse array "mask":[1,1,1,1,1]
+  int mIdx = body.indexOf("\"mask\"");
+  if (mIdx >= 0) {
+    int lb = body.indexOf('[', mIdx);
+    int rb = body.indexOf(']', lb);
+    if (lb >= 0 && rb > lb) {
+      String arrStr = body.substring(lb + 1, rb);
+      int pos = 0;
+      for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+        int comma = arrStr.indexOf(',', pos);
+        String tok = (comma >= 0) ? arrStr.substring(pos, comma) : arrStr.substring(pos);
+        tok.trim();
+        if (tok.length() > 0) mask[i] = (tok.toInt() != 0) ? 1 : 0;
+        if (comma < 0) break;
+        pos = comma + 1;
+      }
+    }
+  }
+
+  sensors.setLineConfig(enabled, activeLow, mask, (int)sensF);
+  saveLineConfigToFlash();
+  handleStatus();
+}
+
+void handleLineCalibrate() {
+  sendCorsHeaders();
+  currentMode = MODE_IDLE;
+  motors.brake();
+  sensors.setFan(false, 0);
+  sensors.startCalibration(4000);
+  robotState = "KALIBRASI GARIS";
   handleStatus();
 }
 
@@ -360,6 +467,12 @@ void runAutoControl(float dt) {
     }
     extinguishing = false;
     sensors.setFan(false, 0);
+  }
+
+  if (!sensors.lineEnabled()) {
+    motors.stop();
+    robotState = "SENSOR GARIS MATI";
+    return;
   }
 
   // PID Line Follower
@@ -411,6 +524,7 @@ void setup() {
   sensors.begin();
 
   WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL);
   // Turunkan daya pancar Wi-Fi ke 11 dBm (tetap kuat 10-15m, ESP32-S3 jauh lebih adem & hemat baterai)
   WiFi.setTxPower(WIFI_POWER_11dBm);
@@ -426,12 +540,16 @@ void setup() {
   server.on("/api/control", HTTP_POST, handleControl);
   server.on("/api/fan", HTTP_POST, handleFan);
   server.on("/api/pid", HTTP_POST, handlePid);
+  server.on("/api/line-config", HTTP_POST, handleLineConfig);
+  server.on("/api/line-calibrate", HTTP_POST, handleLineCalibrate);
   server.on("/api/estop", HTTP_POST, handleEstop);
 
   server.on("/api/mode", HTTP_OPTIONS, handleOptions);
   server.on("/api/control", HTTP_OPTIONS, handleOptions);
   server.on("/api/fan", HTTP_OPTIONS, handleOptions);
   server.on("/api/pid", HTTP_OPTIONS, handleOptions);
+  server.on("/api/line-config", HTTP_OPTIONS, handleOptions);
+  server.on("/api/line-calibrate", HTTP_OPTIONS, handleOptions);
   server.on("/api/estop", HTTP_OPTIONS, handleOptions);
   server.on("/api/ota", HTTP_OPTIONS, handleOptions);
 
@@ -514,9 +632,15 @@ void loop() {
     float dt = (now - lastControlTick) / 1000.0f;
     lastControlTick = now;
 
-    sensors.update();
+    if (sensors.update()) {
+      // Kalibrasi 4 detik baru saja selesai -> simpan min/max tiap sensor ke Flash NVS
+      saveLineConfigToFlash();
+      robotState = "KALIBRASI SELESAI";
+    }
 
-    if (currentMode == MODE_AUTO) {
+    if (sensors.isCalibrating()) {
+      motors.brake();
+    } else if (currentMode == MODE_AUTO) {
       runAutoControl(dt);
     } else if (currentMode == MODE_MANUAL) {
       runManualControl();

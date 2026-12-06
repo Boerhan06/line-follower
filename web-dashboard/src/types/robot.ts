@@ -9,12 +9,24 @@ export interface PidConfig {
   kd: number;
 }
 
+export interface LineConfig {
+  enabled: boolean;
+  activeLow: boolean;
+  mask: [number, number, number, number, number];
+  sensitivity?: number;
+}
+
 export interface RobotTelemetry {
   device: string;
   isSimulator: boolean;
   mode: RobotMode;
   state: string;
   lineSensors: [number, number, number, number, number];
+  lineEnabled?: boolean;
+  lineActiveLow?: boolean;
+  lineSensitivity?: number;
+  lineCalibrating?: boolean;
+  lineMask?: [number, number, number, number, number];
   lineDetected: boolean;
   lineError: number;
   flameDetected: boolean;
@@ -41,5 +53,7 @@ export interface LogEntry {
   id: number;
   time: string;
   level: LogLevel;
+  source: string;
   message: string;
+  detail?: string;
 }

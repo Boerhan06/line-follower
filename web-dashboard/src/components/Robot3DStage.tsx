@@ -271,7 +271,7 @@ export function Robot3DStage({ telemetry }: Robot3DStageProps) {
   return (
     <div
       ref={mountRef}
-      className="relative h-[240px] w-full select-none sm:h-[270px]"
+      className="relative min-h-[190px] w-full flex-1 select-none md:min-h-[270px]"
       aria-label="Visualisasi 3D Robot Line Follower ESP32-S3"
     />
   );

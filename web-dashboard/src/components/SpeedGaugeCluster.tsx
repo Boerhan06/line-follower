@@ -22,7 +22,13 @@ function MiniArcGauge({
 
   return (
     <div className="flex flex-col items-center">
-      <svg width="88" height="56" viewBox="0 0 88 56" aria-hidden="true">
+      <svg
+        width="88"
+        height="56"
+        viewBox="0 0 88 56"
+        className="h-auto w-[70px] md:w-[88px]"
+        aria-hidden="true"
+      >
         <path
           d="M 10 46 A 34 34 0 0 1 78 46"
           fill="none"
@@ -59,14 +65,20 @@ export function SpeedGaugeCluster({ leftPwm, rightPwm }: SpeedGaugeClusterProps)
 
   return (
     <section
-      className="flex items-center justify-between gap-2 rounded-[22px] border border-[#262a31] bg-[#16181c] px-4 py-4"
+      className="flex items-center justify-between gap-1 rounded-xl border border-[#262a31] bg-[#16181c] px-2.5 py-3 md:gap-2 md:rounded-[22px] md:px-4 md:py-4"
       aria-label="Kecepatan motor"
     >
       <MiniArcGauge label="Kiri" value={leftPwm} />
 
       {/* Center Radial Speedometer matching reference cockpit */}
       <div className="relative flex flex-col items-center justify-center">
-        <svg width="168" height="132" viewBox="0 0 168 132" aria-hidden="true">
+        <svg
+          width="168"
+          height="132"
+          viewBox="0 0 168 132"
+          className="h-auto w-[136px] md:w-[168px]"
+          aria-hidden="true"
+        >
           {Array.from({ length: tickCount }).map((_, i) => {
             const angleDeg = -210 + (i / (tickCount - 1)) * 240;
             const rad = (angleDeg * Math.PI) / 180;
@@ -93,8 +105,8 @@ export function SpeedGaugeCluster({ leftPwm, rightPwm }: SpeedGaugeClusterProps)
             );
           })}
         </svg>
-        <div className="pointer-events-none absolute top-[54px] flex flex-col items-center">
-          <span className="font-mono text-3xl font-bold leading-none text-white tabular-nums">
+        <div className="pointer-events-none absolute top-[42px] flex flex-col items-center md:top-[54px]">
+          <span className="font-mono text-2xl font-bold leading-none text-white tabular-nums md:text-3xl">
             {estCmPerSec}
           </span>
           <span className="mt-1 text-[11px] font-medium text-[#8b929e]">cm/s</span>

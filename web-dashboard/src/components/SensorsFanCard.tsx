@@ -2,28 +2,49 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import type { RobotTelemetry } from "@/types/robot";
+import type { LineConfig, RobotTelemetry } from "@/types/robot";
 
 interface SensorsFanCardProps {
   telemetry: RobotTelemetry;
   onFanChange: (on: boolean, pwm: number) => void;
+  onLineConfigChange: (cfg: LineConfig) => void;
+  onCalibrateLine: () => void;
   onToggleSimFlame: () => void;
 }
 
 export function SensorsFanCard({
   telemetry,
   onFanChange,
+  onLineConfigChange,
+  onCalibrateLine,
   onToggleSimFlame,
 }: SensorsFanCardProps) {
   const [fanSlider, setFanSlider] = useState<number>(100);
 
+  const lineEnabled = telemetry.lineEnabled ?? true;
+  const lineActiveLow = telemetry.lineActiveLow ?? true;
+  const lineSensitivity = telemetry.lineSensitivity ?? 50;
+  const lineCalibrating = Boolean(telemetry.lineCalibrating);
+  const lineMask: [number, number, number, number, number] = telemetry.lineMask ?? [1, 1, 1, 1, 1];
+
+  function toggleChannel(idx: number) {
+    const nextMask = [...lineMask] as [number, number, number, number, number];
+    nextMask[idx] = nextMask[idx] ? 0 : 1;
+    onLineConfigChange({
+      enabled: lineEnabled,
+      activeLow: lineActiveLow,
+      mask: nextMask,
+      sensitivity: lineSensitivity,
+    });
+  }
+
   return (
     <section
-      className="rounded-[22px] border border-[#262a31] bg-[#16181c] p-5"
+      className="flex h-full flex-col justify-between rounded-xl border border-[#262a31] bg-[#16181c] p-3.5 md:rounded-[22px] md:p-5"
       aria-labelledby="sensorsCardHeading"
     >
-      <div className="mb-3.5 flex items-center justify-between">
-        <h2 id="sensorsCardHeading" className="text-base font-bold text-[#f4f6f8]">
+      <div className="mb-2.5 flex items-center justify-between md:mb-3">
+        <h2 id="sensorsCardHeading" className="text-sm font-semibold text-[#f4f6f8] md:text-base md:font-bold">
           Sensor &amp; Kipas
         </h2>
         <span className="font-mono text-xs text-[#8b929e] tabular-nums">
@@ -32,23 +53,109 @@ export function SensorsFanCard({
         </span>
       </div>
 
-      {/* 5-Channel IR Strip */}
-      <div className="mb-4 grid grid-cols-5 gap-2" aria-label="Indikator 5 sensor garis IR">
+      {/* Interactive 5-Channel IR Strip (Click S1..S5 to enable/disable channel) */}
+      <div className="mb-2.5 grid grid-cols-5 gap-2" role="group" aria-label="Kontrol 5 channel sensor garis">
         {telemetry.lineSensors.map((val, idx) => {
-          const active = Boolean(val);
+          const chEnabled = Boolean(lineMask[idx]) && lineEnabled;
+          const active = Boolean(val) && chEnabled;
           return (
-            <div
+            <button
               key={idx}
+              type="button"
+              onClick={() => toggleChannel(idx)}
+              aria-pressed={chEnabled}
+              title={chEnabled ? `S${idx + 1} aktif (klik untuk matikan)` : `S${idx + 1} nonaktif (klik untuk aktifkan)`}
               className={`flex h-10 items-center justify-center rounded-xl border text-xs font-bold transition ${
-                active
-                  ? "border-[#c8f135] bg-[#c8f135] text-[#0b0c0e]"
-                  : "border-[#2a2e37] bg-[#1e2127] text-[#8b929e]"
+                !chEnabled
+                  ? "border-[#23272e] bg-[#111317] text-[#4b5260] line-through"
+                  : active
+                    ? "border-[#c8f135] bg-[#c8f135] text-[#0b0c0e]"
+                    : "border-[#2a2e37] bg-[#1e2127] text-[#d4d8e0] hover:border-[#c8f135]"
               }`}
             >
               S{idx + 1}
-            </div>
+            </button>
           );
         })}
+      </div>
+
+      {/* Compact Line Sensor Controls: Master ON/OFF, Polarity & Auto-Calibrate */}
+      <div className="mb-3 grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          aria-pressed={lineEnabled}
+          onClick={() =>
+            onLineConfigChange({
+              enabled: !lineEnabled,
+              activeLow: lineActiveLow,
+              mask: lineMask,
+              sensitivity: lineSensitivity,
+            })
+          }
+          className={`min-h-[32px] rounded-lg border px-2 text-[11px] font-bold transition ${
+            lineEnabled
+              ? "border-[#c8f135]/50 bg-[#c8f135]/15 text-[#c8f135]"
+              : "border-[#2c313a] bg-[#111317] text-[#8b929e] hover:text-white"
+          }`}
+        >
+          {lineEnabled ? "Aktif" : "Mati"}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            onLineConfigChange({
+              enabled: lineEnabled,
+              activeLow: !lineActiveLow,
+              mask: lineMask,
+              sensitivity: lineSensitivity,
+            })
+          }
+          className="min-h-[32px] rounded-lg border border-[#2c313a] bg-[#1e2127] px-2 text-[11px] font-semibold text-[#d4d8e0] transition hover:border-[#c8f135] hover:text-white"
+        >
+          {lineActiveLow ? "Hitam" : "Putih"}
+        </button>
+
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          type="button"
+          disabled={lineCalibrating}
+          onClick={onCalibrateLine}
+          className={`min-h-[32px] rounded-lg border px-2 text-[11px] font-bold transition ${
+            lineCalibrating
+              ? "border-[#c8f135] bg-[#c8f135] text-[#0b0c0e]"
+              : "border-[#2c313a] bg-[#1e2127] text-[#c8f135] hover:border-[#c8f135]"
+          }`}
+        >
+          {lineCalibrating ? "Kalibrasi..." : "Kalibrasi"}
+        </motion.button>
+      </div>
+
+      {/* Line Sensitivity 5% - 95% */}
+      <div className="mb-4 flex items-center gap-2.5">
+        <label htmlFor="lineSensRange" className="text-[11px] text-[#8b929e]">
+          Sensitivitas
+        </label>
+        <input
+          id="lineSensRange"
+          type="range"
+          min={10}
+          max={90}
+          step={5}
+          value={lineSensitivity}
+          onChange={(e) =>
+            onLineConfigChange({
+              enabled: lineEnabled,
+              activeLow: lineActiveLow,
+              mask: lineMask,
+              sensitivity: Number(e.target.value),
+            })
+          }
+          className="lime-slider"
+        />
+        <span className="w-8 text-right font-mono text-xs text-[#c8f135] tabular-nums">
+          {lineSensitivity}%
+        </span>
       </div>
 
       {/* Flame Status Row */}
