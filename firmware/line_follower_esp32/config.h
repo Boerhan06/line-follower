@@ -71,20 +71,21 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {32, 33, 34, 35, 36};
 #define DEFAULT_BASE_SPEED      110     // Aman anti-selip untuk motor kuning TT di lantai keramik licin
 #define MANUAL_WATCHDOG_MS      1200    // Auto-stop motor jika tidak ada perintah manual
 
-// --- Manuver Jalur (State Machine: FOLLOW / MELENGKUNG / TUMPUL / 90 / LANCIP / GAP) ---
-#define ADVANCE_SPEED           100     // Kecepatan maju pelan menuju poros titik tikungan 90 deg
-#define ADVANCE_MS              85      // KALIBRASI: waktu maju 90 deg = jarak sensor ke poros roda / kecepatan
-#define ACUTE_ADVANCE_MS        95      // Waktu maju ke ujung sudut lancip (V-turn) sebelum pivot tajam
-#define PIVOT_BRAKE_MS          35      // Jeda rem 35ms sebelum pivot agar roda kuning tidak selip di keramik
-#define PIVOT_SPEED             110     // Putar di tempat closed-loop untuk 90 deg & garis hilang
-#define ACUTE_PIVOT_SPEED       120     // Putar lebih tegas untuk sudut lancip (belok balik 120-150 deg)
-#define PIVOT_MIN_MS            55      // Waktu minimum pivot 90 deg (sesudah rem) sebelum boleh berhenti
-#define PIVOT_ACUTE_MIN_MS      165     // Waktu minimum sudut lancip agar tidak tersangkut kaki garis masuk
-#define PIVOT_UTURN_MIN_MS      280     // Waktu minimum putar balik 180 deg (sesudah rem) sebelum boleh berhenti
-#define PIVOT_TIMEOUT_MS        950     // Batas aman satu arah sapu sebelum balik arah
-#define GAP_SPEED               110     // Kecepatan maju lurus melintasi garis putus
-#define GAP_MAX_MS              500     // KALIBRASI: panjang gap / kecepatan x 1.3 (lewat ini = jalan buntu -> U-turn)
-#define LOST_CORNER_WINDOW_MS   130     // Jika S1/S5 baru aktif <130ms lalu hilang -> tikungan tajam, bukan gap
+// --- Manuver Jalur (Dikalibrasi untuk: Poros->S3 = 20cm, Garis = 2cm, Gap = 3-3.3cm) ---
+#define ADVANCE_SPEED           105     // Kecepatan maju menuju titik poros tikungan (~35 cm/s)
+#define ADVANCE_CHECK_MS        125     // Cek garis lanjut lurus setelah melewati ketebalan garis 2cm (~4 cm)
+#define ADVANCE_MS              450     // Jarak poros->S3 = 20cm (~16cm maju + ~3cm inersia rem)
+#define ACUTE_ADVANCE_MS        380     // Waktu maju ke ujung sudut lancip (V-turn) untuk lengan sensor 20cm
+#define PIVOT_BRAKE_MS          45      // Jeda rem 45ms agar momentum lengan 20cm benar-benar berhenti sebelum putar
+#define PIVOT_SPEED             95      // Pelan & presisi: lengan 20cm berayun 3x lebih cepat di garis 2cm!
+#define ACUTE_PIVOT_SPEED       100     // Putar stabil untuk sudut lancip tanpa melewati garis 2cm
+#define PIVOT_MIN_MS            90      // Waktu minimum pivot 90 deg sebelum boleh menangkap S3 baru
+#define PIVOT_ACUTE_MIN_MS      220     // Waktu minimum sudut lancip agar melewati kaki garis masuk
+#define PIVOT_UTURN_MIN_MS      420     // Waktu minimum putar balik 180 deg di kecepatan 95
+#define PIVOT_TIMEOUT_MS        1300    // Batas aman satu arah sapu sebelum balik arah
+#define GAP_SPEED               105     // Kecepatan maju lurus melintasi gap 3-3.3cm (~95ms aktual)
+#define GAP_MAX_MS              220     // Gap 3.3cm ~95ms -> 220ms aman untuk gap, cepat deteksi buntu (~7-8cm)
+#define LOST_CORNER_WINDOW_MS   140     // Jika S1/S5 baru aktif <140ms lalu hilang -> tikungan tajam, bukan gap
 #define LEFT_HAND_RULE          true    // Prioritas persimpangan: KIRI > LURUS > KANAN > PUTAR BALIK 180
 #define JUNCTION_DEFAULT_DIR    -1      // Arah default simpang T tanpa lurus: -1 kiri, +1 kanan
 #define UTURN_DIR               -1      // Arah putar balik 180 di jalan buntu: -1 kiri, +1 kanan

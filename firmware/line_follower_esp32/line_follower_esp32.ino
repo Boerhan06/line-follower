@@ -119,6 +119,8 @@ int pivotDir = 1; // +1 kanan, -1 kiri
 PivotKind pivotKind = PK_NORMAL;
 bool pivotFlipped = false;
 bool cornerL = false, cornerR = false;
+bool advanceStraightChecked = false;
+bool advanceStraightFound = false;
 bool advanceForAcute = false;
 int acuteHintDir = 0;
 float steerFiltered = 0.0f;
@@ -142,6 +144,8 @@ void resetLineLogic() {
   pivotKind = PK_NORMAL;
   cornerL = false;
   cornerR = false;
+  advanceStraightChecked = false;
+  advanceStraightFound = false;
   advanceForAcute = false;
   acuteHintDir = 0;
   steerFiltered = 0.0f;
@@ -541,6 +545,8 @@ void runLineLogic() {
     if ((long)(now - ignoreEventsUntil) >= 0 && acuteDir != 0) {
       cornerL = (acuteDir < 0);
       cornerR = (acuteDir > 0);
+      advanceStraightChecked = false;
+      advanceStraightFound = false;
       advanceForAcute = true;
       acuteHintDir = acuteDir;
       enterState(LS_ADVANCE);
@@ -551,6 +557,8 @@ void runLineLogic() {
     if ((long)(now - ignoreEventsUntil) >= 0 && n >= 3 && (L || R)) {
       cornerL = L;
       cornerR = R;
+      advanceStraightChecked = false;
+      advanceStraightFound = false;
       advanceForAcute = false;
       acuteHintDir = 0;
       enterState(LS_ADVANCE);
@@ -615,13 +623,37 @@ void runLineLogic() {
   }
 
   case LS_ADVANCE: {
+    unsigned long el = now - lsSince;
     motors.drive(ADVANCE_SPEED, ADVANCE_SPEED);
     robotState = advanceForAcute ? "MAJU KE SUDUT LANCIP" : "MAJU KE TITIK TIKUNG";
-    if (L) cornerL = true;
-    if (R) cornerR = true;
+
+    // Rekam sisi persimpangan selama sensor masih melewati pita garis 2cm (0..ADVANCE_CHECK_MS)
+    if (el < ADVANCE_CHECK_MS) {
+      if (L) cornerL = true;
+      if (R) cornerR = true;
+    }
+
+    // Khusus lengan sensor panjang (20cm): cek garis lanjut lurus tepat setelah melewati garis 2cm (~125ms)!
+    if (!advanceForAcute && !advanceStraightChecked && el >= ADVANCE_CHECK_MS) {
+      advanceStraightChecked = true;
+      advanceStraightFound = (C || sensors.lineAt(1) || sensors.lineAt(3));
+      // Jika Left-Hand Rule memilih LURUS (tidak ada cabang kiri & ada garis lurus), langsung lanjut FOLLOW tanpa maju buta 450ms!
+      if (LEFT_HAND_RULE && !cornerL && advanceStraightFound) {
+        ignoreEventsUntil = now + 260;
+        pidLastError = sensors.lineError();
+        enterState(LS_FOLLOW);
+        return;
+      }
+      if (!LEFT_HAND_RULE && advanceStraightFound) {
+        ignoreEventsUntil = now + 260;
+        pidLastError = sensors.lineError();
+        enterState(LS_FOLLOW);
+        return;
+      }
+    }
+
     unsigned long advTarget = advanceForAcute ? ACUTE_ADVANCE_MS : ADVANCE_MS;
-    if (now - lsSince >= advTarget) {
-      // Jika sebelumnya terdeteksi pola sudut lancip (V-turn), langsung pivot tajam melampaui kaki garis masuk
+    if (el >= advTarget) {
       if (advanceForAcute) {
         int dir = (acuteHintDir != 0) ? acuteHintDir : (cornerL ? -1 : 1);
         advanceForAcute = false;
@@ -630,12 +662,11 @@ void runLineLogic() {
         return;
       }
 
-      bool straight = C || sensors.lineAt(1) || sensors.lineAt(3);
       if (LEFT_HAND_RULE) {
-        // Aturan Tangan Kiri (Left-Hand Rule): KIRI > LURUS > KANAN > PUTAR BALIK 180
+        // Left-Hand Rule: KIRI > LURUS > KANAN > PUTAR BALIK 180
         if (cornerL) {
           startPivot(-1, PK_NORMAL);
-        } else if (straight) {
+        } else if (advanceStraightFound) {
           ignoreEventsUntil = now + 260;
           pidLastError = sensors.lineError();
           enterState(LS_FOLLOW);
@@ -645,14 +676,8 @@ void runLineLogic() {
           startPivot(UTURN_DIR, PK_UTURN);
         }
       } else {
-        if (straight) {
-          ignoreEventsUntil = now + 260;
-          pidLastError = sensors.lineError();
-          enterState(LS_FOLLOW);
-        } else {
-          int dir = (cornerL && !cornerR) ? -1 : ((cornerR && !cornerL) ? 1 : JUNCTION_DEFAULT_DIR);
-          startPivot(dir, PK_NORMAL);
-        }
+        int dir = (cornerL && !cornerR) ? -1 : ((cornerR && !cornerL) ? 1 : JUNCTION_DEFAULT_DIR);
+        startPivot(dir, PK_NORMAL);
       }
     }
     return;
