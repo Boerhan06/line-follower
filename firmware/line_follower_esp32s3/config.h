@@ -63,11 +63,24 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define BOOT_AUTO_DELAY_MS  1000    // Jeda 1 detik sebelum mulai Auto agar tangan sempat menjauh
 
 // --- Parameter Default PID & Kecepatan (disesuaikan dari referensi kode Line-Following-Robot) ---
-#define DEFAULT_KP          22.0f
-#define DEFAULT_KI          0.0f
-#define DEFAULT_KD          12.0f
-#define DEFAULT_BASE_SPEED  135     // Kecepatan dasar 0..255 (stabil untuk tuning & lantai keramik)
-#define LINE_LOST_SPIN_MS   40      // Jeda 40ms sebelum spin agar celah antar sensor tidak salah dianggap garis hilang
-#define LINE_SEARCH_SPEED   115     // Kecepatan putar cari garis (100-120 agar tidak overshoot melewati garis)
-#define LINE_SWEEP_FLIP_MS  1400    // Jika belum ketemu dalam 1.4 detik, otomatis balik arah sapu sisi sebaliknya
-#define MANUAL_WATCHDOG_MS  1200    // Auto-stop motor jika tidak ada perintah manual
+#define DEFAULT_KP              22.0f
+#define DEFAULT_KI              0.0f
+#define DEFAULT_KD              12.0f
+#define DEFAULT_BASE_SPEED      115     // Mulai 115 (100-120) saat uji tikungan 90° & gap; naikkan bertahap di dashboard
+#define MANUAL_WATCHDOG_MS      1200    // Auto-stop motor jika tidak ada perintah manual
+
+// --- Manuver Jalur (State Machine: FOLLOW / ADVANCE / PIVOT / GAP) ---
+#define ADVANCE_SPEED           110
+#define ADVANCE_MS              70
+#define PIVOT_SPEED             120
+#define PIVOT_MIN_MS            40
+#define PIVOT_UTURN_MIN_MS      250
+#define PIVOT_TIMEOUT_MS        900
+#define GAP_SPEED               120
+#define GAP_MAX_MS              600
+#define LOST_CORNER_WINDOW_MS   120
+#define JUNCTION_PREFER_STRAIGHT true
+#define JUNCTION_DEFAULT_DIR    -1
+#define UTURN_DIR               -1
+#define SPEED_DROP_PER_ERR      10
+#define MIN_FOLLOW_SPEED        90

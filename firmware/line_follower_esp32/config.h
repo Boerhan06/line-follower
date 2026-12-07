@@ -64,11 +64,24 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {32, 33, 34, 35, 36};
 #define BOOT_AUTO_DELAY_MS    1000    // Jeda 1 detik sebelum mulai Auto agar tangan sempat menjauh
 
 // --- Parameter Default PID & Kecepatan (PID Diskrit 200 Hz) ---
-#define DEFAULT_KP            22.0f
-#define DEFAULT_KI            0.0f
-#define DEFAULT_KD            12.0f
-#define DEFAULT_BASE_SPEED    135     // Kecepatan dasar 0..255
-#define LINE_LOST_SPIN_MS     40      // Debounce 40ms sebelum spin agar celah antar sensor tidak salah picu
-#define LINE_SEARCH_SPEED     115     // Kecepatan putar cari garis (100-120 agar tidak overshoot)
-#define LINE_SWEEP_FLIP_MS    1400    // Jika belum ketemu dalam 1.4 detik, balik arah sapu sisi sebaliknya
-#define MANUAL_WATCHDOG_MS    1200    // Auto-stop motor jika tidak ada perintah manual
+#define DEFAULT_KP              22.0f
+#define DEFAULT_KI              0.0f
+#define DEFAULT_KD              12.0f
+#define DEFAULT_BASE_SPEED      115     // Mulai 115 (100-120) saat uji tikungan 90° & gap; naikkan bertahap di dashboard
+#define MANUAL_WATCHDOG_MS      1200    // Auto-stop motor jika tidak ada perintah manual
+
+// --- Manuver Jalur (State Machine: FOLLOW / ADVANCE / PIVOT / GAP) ---
+#define ADVANCE_SPEED           110     // Kecepatan maju menuju titik tikungan
+#define ADVANCE_MS              70      // KALIBRASI: waktu maju = jarak sensor ke poros roda / kecepatan
+#define PIVOT_SPEED             120     // Putar di tempat closed-loop sampai sensor tengah S3 kena garis
+#define PIVOT_MIN_MS            40      // Waktu minimum pivot normal sebelum boleh berhenti
+#define PIVOT_UTURN_MIN_MS      250     // Waktu minimum putar balik 180° sebelum boleh berhenti
+#define PIVOT_TIMEOUT_MS        900     // Batas aman satu arah sapu sebelum balik arah
+#define GAP_SPEED               120     // Kecepatan maju lurus melintasi garis putus
+#define GAP_MAX_MS              600     // KALIBRASI: panjang gap / kecepatan x 1.3 (lewat ini = jalan buntu -> U-turn)
+#define LOST_CORNER_WINDOW_MS   120     // Jika S1/S5 baru aktif <120ms lalu hilang -> tikungan tajam, bukan gap
+#define JUNCTION_PREFER_STRAIGHT true   // Di persimpangan/cabang: true = lanjut lurus, false = belok ke cabang
+#define JUNCTION_DEFAULT_DIR    -1      // Simpang T tanpa garis lurus: -1 kiri, +1 kanan
+#define UTURN_DIR               -1      // Arah putar balik 180° di jalan buntu: -1 kiri, +1 kanan
+#define SPEED_DROP_PER_ERR      10      // Kecepatan turun otomatis saat error besar (-4..+4 -> turun maks ~40 PWM)
+#define MIN_FOLLOW_SPEED        90      // Batas bawah kecepatan ikut garis saat koreksi tajam

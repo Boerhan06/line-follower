@@ -13,6 +13,8 @@
 #include <esp_wifi.h>
 
 enum RobotMode { MODE_IDLE = 0, MODE_AUTO, MODE_MANUAL };
+enum LineState { LS_FOLLOW, LS_ADVANCE, LS_PIVOT, LS_GAP };
+void enterState(LineState s);
 
 MotorTB6612 motors;
 RobotSensors sensors;
@@ -34,13 +36,13 @@ int baseSpeed = DEFAULT_BASE_SPEED;
 void loadPidFromFlash() {
   prefs.begin("lf-pid", true);
   int pidVer = prefs.getInt("pidVer", 1);
-  if (pidVer >= 3) {
+  if (pidVer >= 4) {
     kp = prefs.getFloat("kp", DEFAULT_KP);
     ki = prefs.getFloat("ki", DEFAULT_KI);
     kd = prefs.getFloat("kd", DEFAULT_KD);
     baseSpeed = prefs.getInt("spd", DEFAULT_BASE_SPEED);
   } else {
-    // Migrasi otomatis ke default PID terbaru (Kp=22, Ki=0, Kd=12, Base=135)
+    // Migrasi otomatis ke default PID terbaru (Kp=22, Ki=0, Kd=12, Base=115)
     kp = DEFAULT_KP;
     ki = DEFAULT_KI;
     kd = DEFAULT_KD;
@@ -73,7 +75,7 @@ void loadPidFromFlash() {
 
 void savePidToFlash() {
   prefs.begin("lf-pid", false);
-  prefs.putInt("pidVer", 3);
+  prefs.putInt("pidVer", 4);
   prefs.putFloat("kp", kp);
   prefs.putFloat("ki", ki);
   prefs.putFloat("kd", kd);
@@ -103,15 +105,39 @@ void saveLineConfigToFlash() {
   prefs.end();
 }
 
-// PID internal, tikungan 90 derajat & pencarian garis hilang
+// PID internal & State Machine manuver jalur (FOLLOW / ADVANCE / PIVOT / GAP)
+LineState lineState = LS_FOLLOW;
+unsigned long lsSince = 0;
+unsigned long lastOuterAt = 0;
+unsigned long ignoreEventsUntil = 0;
+unsigned long straightSince = 0;
+int pivotDir = 1;
+bool pivotIsUturn = false;
+bool pivotFlipped = false;
+bool cornerL = false, cornerR = false;
+
 float pidIntegral = 0.0f;
 float pidLastError = 0.0f;
 unsigned long lastControlTick = 0;
-unsigned long lineLostSince = 0;
-bool wasLineLost = false;
-int sharpLockDir = 0;
-unsigned long sharpLockUntil = 0;
-unsigned long sharpCooldownUntil = 0;
+
+void enterState(LineState s) {
+  lineState = s;
+  lsSince = millis();
+}
+
+void resetLineLogic() {
+  lineState = LS_FOLLOW;
+  lsSince = millis();
+  lastOuterAt = 0;
+  ignoreEventsUntil = 0;
+  straightSince = 0;
+  pivotFlipped = false;
+  pivotIsUturn = false;
+  cornerL = false;
+  cornerR = false;
+  pidIntegral = 0.0f;
+  pidLastError = 0.0f;
+}
 
 // Pemadaman api otomatis
 bool extinguishing = false;
@@ -282,24 +308,14 @@ void handleStatus() {
 }
 
 void startAutoMode() {
-  pidIntegral = 0.0f;
-  pidLastError = 0.0f;
-  lineLostSince = 0;
-  wasLineLost = false;
-  sharpLockDir = 0;
-  sharpLockUntil = 0;
-  sharpCooldownUntil = 0;
+  resetLineLogic();
   extinguishing = false;
   currentMode = MODE_AUTO;
   robotState = "MENGIKUTI GARIS";
 }
 
 void startManualMode() {
-  pidIntegral = 0.0f;
-  pidLastError = 0.0f;
-  lineLostSince = 0;
-  wasLineLost = false;
-  sharpLockDir = 0;
+  resetLineLogic();
   extinguishing = false;
   currentMode = MODE_MANUAL;
   manualCmd = "STOP";
@@ -308,11 +324,7 @@ void startManualMode() {
 }
 
 void startIdleMode(const char *stateLabel = "SIAGA", bool useBrake = true) {
-  pidIntegral = 0.0f;
-  pidLastError = 0.0f;
-  lineLostSince = 0;
-  wasLineLost = false;
-  sharpLockDir = 0;
+  resetLineLogic();
   extinguishing = false;
   manualCmd = "STOP";
   currentMode = MODE_IDLE;
@@ -537,7 +549,140 @@ void handleEstop() {
   handleStatus();
 }
 
+int onCount() {
+  int n = 0;
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
+    if (sensors.lineAt(i)) n++;
+  }
+  return n;
+}
+
+void startPivot(int dir, bool uturn) {
+  motors.brake();
+  pivotDir = dir;
+  pivotIsUturn = uturn;
+  pivotFlipped = false;
+  enterState(LS_PIVOT);
+}
+
+void runLineLogic() {
+  unsigned long now = millis();
+  int n = onCount();
+  bool L = sensors.lineAt(0), R = sensors.lineAt(4), C = sensors.lineAt(2);
+  if (L || R) lastOuterAt = now;
+
+  switch (lineState) {
+  case LS_FOLLOW: {
+    if (n == 0) {
+      if (lastOuterAt > 0 && (now - lastOuterAt < LOST_CORNER_WINDOW_MS)) {
+        startPivot(sensors.lastLineDir() >= 0 ? 1 : -1, false);
+      } else {
+        enterState(LS_GAP);
+      }
+      return;
+    }
+    if ((long)(now - ignoreEventsUntil) >= 0 && n >= 3 && (L || R)) {
+      cornerL = L;
+      cornerR = R;
+      enterState(LS_ADVANCE);
+      return;
+    }
+    float error = sensors.lineError();
+    pidIntegral = constrain(pidIntegral + error, -100.0f, 100.0f);
+    float derivative = error - pidLastError;
+    pidLastError = error;
+    float corr = constrain((kp * error) + (ki * pidIntegral) + (kd * derivative), -220.0f, 220.0f);
+
+    int spd = max(baseSpeed - (int)(fabsf(error) * SPEED_DROP_PER_ERR), MIN_FOLLOW_SPEED);
+    bool pureCenter = C && !L && !sensors.lineAt(1) && !sensors.lineAt(3) && !R;
+    if (pureCenter) {
+      if (straightSince == 0) straightSince = now;
+      if (now - straightSince > 250) spd = min(baseSpeed + 25, 220);
+    } else {
+      straightSince = 0;
+    }
+
+    motors.drive(constrain(spd + (int)corr, -255, 255),
+                 constrain(spd - (int)corr, -255, 255));
+    robotState = "MENGIKUTI GARIS";
+    return;
+  }
+
+  case LS_ADVANCE: {
+    motors.drive(ADVANCE_SPEED, ADVANCE_SPEED);
+    robotState = "MAJU KE TITIK TIKUNG";
+    if (L) cornerL = true;
+    if (R) cornerR = true;
+    if (now - lsSince >= ADVANCE_MS) {
+      bool straight = C || sensors.lineAt(1) || sensors.lineAt(3);
+      if (straight) {
+        if (JUNCTION_PREFER_STRAIGHT) {
+          ignoreEventsUntil = now + 250;
+          pidLastError = sensors.lineError();
+          enterState(LS_FOLLOW);
+        } else {
+          int dir = (cornerL && !cornerR) ? -1 : ((cornerR && !cornerL) ? 1 : JUNCTION_DEFAULT_DIR);
+          startPivot(dir, false);
+        }
+      } else {
+        int dir = (cornerL && !cornerR) ? -1 : ((cornerR && !cornerL) ? 1 : JUNCTION_DEFAULT_DIR);
+        startPivot(dir, false);
+      }
+    }
+    return;
+  }
+
+  case LS_PIVOT: {
+    unsigned long el = now - lsSince;
+    if (pivotDir > 0) motors.drive(PIVOT_SPEED, -PIVOT_SPEED);
+    else motors.drive(-PIVOT_SPEED, PIVOT_SPEED);
+    robotState = pivotIsUturn ? "PUTAR BALIK 180"
+                              : (pivotDir > 0 ? "BELOK KANAN" : "BELOK KIRI");
+
+    unsigned long minMs = pivotIsUturn ? PIVOT_UTURN_MIN_MS : PIVOT_MIN_MS;
+    if (el >= minMs && C) {
+      motors.brake();
+      pidIntegral = 0.0f;
+      pidLastError = sensors.lineError();
+      ignoreEventsUntil = now + 200;
+      straightSince = 0;
+      enterState(LS_FOLLOW);
+      return;
+    }
+    unsigned long limit = pivotFlipped ? PIVOT_TIMEOUT_MS * 2UL : PIVOT_TIMEOUT_MS;
+    if (el >= limit) {
+      if (!pivotFlipped) {
+        motors.brake();
+        pivotFlipped = true;
+        pivotDir = -pivotDir;
+        lsSince = now;
+      } else {
+        startIdleMode("GARIS TIDAK DITEMUKAN", true);
+      }
+    }
+    return;
+  }
+
+  case LS_GAP: {
+    if (n > 0) {
+      pidIntegral = 0.0f;
+      pidLastError = sensors.lineError();
+      straightSince = 0;
+      enterState(LS_FOLLOW);
+      return;
+    }
+    motors.drive(GAP_SPEED, GAP_SPEED);
+    robotState = "GARIS PUTUS: MAJU LURUS";
+    if (now - lsSince >= GAP_MAX_MS) {
+      startPivot(UTURN_DIR, true);
+    }
+    return;
+  }
+  }
+}
+
 void runAutoControl(float dt) {
+  (void)dt;
   // Prioritas utama: deteksi api -> rem motor & aktifkan kipas MOSFET
   if (sensors.flameDetected()) {
     extinguishing = true;
@@ -559,6 +704,7 @@ void runAutoControl(float dt) {
     }
     extinguishing = false;
     sensors.setFan(false, 0);
+    resetLineLogic();
   }
 
   if (!sensors.lineEnabled()) {
@@ -567,92 +713,7 @@ void runAutoControl(float dt) {
     return;
   }
 
-  unsigned long nowMs = millis();
-
-  // 1. Deteksi & eksekusi khusus tikungan siku 90 derajat (hanya picu jika belum terkunci & lewat cooldown)
-  int sharpDir = sensors.sharpTurnDir();
-  if (sharpLockDir == 0 && (long)(nowMs - sharpCooldownUntil) >= 0 &&
-      sharpDir != 0) {
-    sharpLockDir = sharpDir;
-    sharpLockUntil = nowMs + 420;
-    lineLostSince = 0;
-    wasLineLost = true;
-    pidIntegral = 0.0f;
-  }
-
-  if (sharpLockDir != 0) {
-    bool centeredAgain =
-        sensors.lineAt(2) && !sensors.lineAt(0) && !sensors.lineAt(4);
-    bool timedOut = (long)(nowMs - sharpLockUntil) >= 0;
-    if (timedOut || (sharpDir == 0 && centeredAgain)) {
-      sharpLockDir = 0;
-      sharpCooldownUntil = nowMs + 160;
-      pidIntegral = 0.0f;
-      pidLastError = sensors.lineError();
-    } else {
-      int pivotSpd = constrain((int)(baseSpeed * 1.05f), 115, 150);
-      int revSpd = (int)(pivotSpd * 0.85f);
-      if (sharpLockDir > 0) {
-        motors.drive(pivotSpd, -revSpd);
-        robotState = "BELOK 90 KANAN";
-      } else {
-        motors.drive(-revSpd, pivotSpd);
-        robotState = "BELOK 90 KIRI";
-      }
-      return;
-    }
-  }
-
-  // 2. Jika garis hitam hilang -> tunggu 40ms debounce lalu putar di tempat (100-120 PWM agar tidak overshoot)
-  if (!sensors.lineDetected()) {
-    if (lineLostSince == 0)
-      lineLostSince = nowMs;
-    unsigned long lostElapsed = nowMs - lineLostSince;
-
-    if (lostElapsed >= LINE_LOST_SPIN_MS) {
-      wasLineLost = true;
-      pidIntegral = 0.0f;
-
-      int searchDir = (sensors.lastLineDir() >= 0) ? 1 : -1;
-      // Sapu 1.4 detik ke sisi terakhir, lalu balik arah 2.8 detik ke sisi sebaliknya
-      if (lostElapsed >= LINE_SWEEP_FLIP_MS &&
-          lostElapsed < (LINE_SWEEP_FLIP_MS * 3UL)) {
-        searchDir = -searchDir;
-      }
-
-      int spin = constrain(LINE_SEARCH_SPEED, 95, 125);
-      if (searchDir > 0) {
-        motors.drive(spin, -spin);
-        robotState = "CARI GARIS (KANAN)";
-      } else {
-        motors.drive(-spin, spin);
-        robotState = "CARI GARIS (KIRI)";
-      }
-      return;
-    }
-  } else {
-    if (wasLineLost) {
-      pidIntegral = 0.0f;
-      pidLastError = sensors.lineError();
-      wasLineLost = false;
-    }
-    lineLostSince = 0;
-  }
-
-  // 3. PID Diskrit stabil (tanpa loncatan boost +25 agar kecepatan konsisten saat tuning)
-  float error = sensors.lineError();
-  pidIntegral = constrain(pidIntegral + error, -100.0f, 100.0f);
-  float derivative = error - pidLastError;
-  pidLastError = error;
-
-  float correction = (kp * error) + (ki * pidIntegral) + (kd * derivative);
-  correction = constrain(correction, -220.0f, 220.0f);
-
-  int leftSpeed = constrain(baseSpeed + (int)correction, -255, 255);
-  int rightSpeed = constrain(baseSpeed - (int)correction, -255, 255);
-
-  motors.drive(leftSpeed, rightSpeed);
-  robotState = "MENGIKUTI GARIS";
+  runLineLogic();
 }
 
 void runManualControl() {
