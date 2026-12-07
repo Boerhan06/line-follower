@@ -25,7 +25,7 @@ if (!fs.existsSync(cliPath)) {
 const isEsp32Wroom = mode.startsWith("esp32:");
 const action = isEsp32Wroom ? mode.split(":")[1] : mode;
 
-const FQBN = isEsp32Wroom ? "esp32:esp32:esp32" : "esp32:esp32:esp32s3:CDCOnBoot=cdc";
+const FQBN = isEsp32Wroom ? "esp32:esp32:esp32:UploadSpeed=115200" : "esp32:esp32:esp32s3:CDCOnBoot=cdc";
 const sketchDir = isEsp32Wroom
   ? path.join(__dirname, "firmware", "line_follower_esp32")
   : action === "auto"
