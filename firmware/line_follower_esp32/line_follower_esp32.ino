@@ -39,7 +39,7 @@ int baseSpeed = DEFAULT_BASE_SPEED;
 void loadPidFromFlash() {
   prefs.begin(NVS_NS, true);
   int pidVer = prefs.getInt("pidVer", 1);
-  if (pidVer >= 4) {
+  if (pidVer >= 5) {
     kp = prefs.getFloat("kp", DEFAULT_KP);
     ki = prefs.getFloat("ki", DEFAULT_KI);
     kd = prefs.getFloat("kd", DEFAULT_KD);
@@ -77,7 +77,7 @@ void loadPidFromFlash() {
 
 void savePidToFlash() {
   prefs.begin(NVS_NS, false);
-  prefs.putInt("pidVer", 4);
+  prefs.putInt("pidVer", 5);
   prefs.putFloat("kp", kp);
   prefs.putFloat("ki", ki);
   prefs.putFloat("kd", kd);
@@ -141,8 +141,9 @@ void resetLineLogic() {
   pidLastError = 0.0f;
 }
 
-// Pemadaman api otomatis
+// Pemadaman api otomatis (dengan debounce 100ms anti-noise motor)
 bool extinguishing = false;
+unsigned long flameSeenSince = 0;
 unsigned long flameClearedAt = 0;
 
 // Kontrol manual & watchdog
@@ -568,23 +569,28 @@ void runLineLogic() {
     if (R) cornerR = true;
     if (now - lsSince >= ADVANCE_MS) {
       bool straight = C || sensors.lineAt(1) || sensors.lineAt(3);
-      if (straight) {
-        // Persimpangan / percabangan: ada garis lanjut lurus
-        if (JUNCTION_PREFER_STRAIGHT) {
-          ignoreEventsUntil = now + 250;
+      if (LEFT_HAND_RULE) {
+        // Aturan Tangan Kiri (Left-Hand Rule): KIRI > LURUS > KANAN > PUTAR BALIK 180°
+        if (cornerL) {
+          startPivot(-1, false);
+        } else if (straight) {
+          ignoreEventsUntil = now + 260;
+          pidLastError = sensors.lineError();
+          enterState(LS_FOLLOW);
+        } else if (cornerR) {
+          startPivot(1, false);
+        } else {
+          startPivot(UTURN_DIR, true);
+        }
+      } else {
+        if (straight) {
+          ignoreEventsUntil = now + 260;
           pidLastError = sensors.lineError();
           enterState(LS_FOLLOW);
         } else {
           int dir = (cornerL && !cornerR) ? -1 : ((cornerR && !cornerL) ? 1 : JUNCTION_DEFAULT_DIR);
           startPivot(dir, false);
         }
-      } else {
-        // Tikungan siku 90° / simpang T tanpa lurus: putar ke sisi yang ada garisnya
-        int dir;
-        if (cornerL && !cornerR) dir = -1;
-        else if (cornerR && !cornerL) dir = 1;
-        else dir = JUNCTION_DEFAULT_DIR;
-        startPivot(dir, false);
       }
     }
     return;
@@ -592,24 +598,32 @@ void runLineLogic() {
 
   case LS_PIVOT: {
     unsigned long el = now - lsSince;
+    // Rem singkat 35ms di awal pivot agar roda kuning tidak selip di lantai keramik
+    if (el < PIVOT_BRAKE_MS) {
+      motors.brake();
+      robotState = "REM SEBELUM BELOK";
+      return;
+    }
+
+    unsigned long spinEl = el - PIVOT_BRAKE_MS;
     if (pivotDir > 0) motors.drive(PIVOT_SPEED, -PIVOT_SPEED);
     else motors.drive(-PIVOT_SPEED, PIVOT_SPEED);
     robotState = pivotIsUturn ? "PUTAR BALIK 180"
                               : (pivotDir > 0 ? "BELOK KANAN" : "BELOK KIRI");
 
     unsigned long minMs = pivotIsUturn ? PIVOT_UTURN_MIN_MS : PIVOT_MIN_MS;
-    if (el >= minMs && C) { // Closed-loop: sensor tengah S3 kena garis -> selesai!
+    if (spinEl >= minMs && C) { // Closed-loop: sensor tengah S3 kena garis -> selesai!
       motors.brake();
       pidIntegral = 0.0f;
       pidLastError = sensors.lineError();
-      ignoreEventsUntil = now + 200;
+      ignoreEventsUntil = now + 220;
       straightSince = 0;
       enterState(LS_FOLLOW);
       return;
     }
 
     unsigned long limit = pivotFlipped ? PIVOT_TIMEOUT_MS * 2UL : PIVOT_TIMEOUT_MS;
-    if (el >= limit) {
+    if (spinEl >= limit) {
       if (!pivotFlipped) { // Sapu sisi sebaliknya sekali saja
         motors.brake();
         pivotFlipped = true;
@@ -641,26 +655,38 @@ void runLineLogic() {
 }
 
 void runAutoControl() {
-  // Prioritas utama: deteksi api -> rem motor & aktifkan kipas MOSFET (GPIO 25)
+  unsigned long now = millis();
+
+  // Prioritas utama: deteksi api stabil (>=100ms) -> rem motor & aktifkan kipas MOSFET (GPIO 25)
   if (sensors.flameDetected()) {
-    extinguishing = true;
-    flameClearedAt = 0;
-    motors.brake();
-    sensors.setFan(true, fanTargetPwm > 0 ? fanTargetPwm : FAN_AUTO_PWM_PCT);
-    robotState = "MEMADAMKAN API";
-    return;
+    if (flameSeenSince == 0) flameSeenSince = now;
+    if (extinguishing || (now - flameSeenSince >= FLAME_DEBOUNCE_MS)) {
+      extinguishing = true;
+      flameClearedAt = 0;
+      motors.brake();
+      sensors.setFan(true, fanTargetPwm > 0 ? fanTargetPwm : FAN_AUTO_PWM_PCT);
+      robotState = "MEMADAMKAN API";
+      return;
+    }
+  } else {
+    flameSeenSince = 0;
   }
 
   if (extinguishing) {
-    if (flameClearedAt == 0) flameClearedAt = millis();
+    if (flameClearedAt == 0) flameClearedAt = now;
     motors.brake();
-    if (millis() - flameClearedAt < FAN_COOLDOWN_MS) {
+    if (now - flameClearedAt < FAN_COOLDOWN_MS) {
       robotState = "PENDINGINAN KIPAS";
       return;
     }
     extinguishing = false;
     sensors.setFan(false, 0);
-    resetLineLogic(); // Reset state manuver setelah api padam supaya tidak menggantung
+    if (STOP_AFTER_FIRE_DONE) {
+      // Misi selesai: berhenti total sampai user mulai ulang (tombol BOOT / dashboard)
+      startIdleMode("API PADAM - SELESAI", true);
+      return;
+    }
+    resetLineLogic();
   }
 
   if (!sensors.lineEnabled()) {
