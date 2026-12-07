@@ -71,12 +71,15 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {32, 33, 34, 35, 36};
 #define DEFAULT_BASE_SPEED      110     // Aman anti-selip untuk motor kuning TT di lantai keramik licin
 #define MANUAL_WATCHDOG_MS      1200    // Auto-stop motor jika tidak ada perintah manual
 
-// --- Manuver Jalur (State Machine: FOLLOW / ADVANCE / PIVOT / GAP | Left-Hand Rule) ---
-#define ADVANCE_SPEED           100     // Kecepatan maju pelan menuju poros titik tikungan
-#define ADVANCE_MS              85      // KALIBRASI: waktu maju = jarak sensor ke poros roda / kecepatan
+// --- Manuver Jalur (State Machine: FOLLOW / MELENGKUNG / TUMPUL / 90 / LANCIP / GAP) ---
+#define ADVANCE_SPEED           100     // Kecepatan maju pelan menuju poros titik tikungan 90 deg
+#define ADVANCE_MS              85      // KALIBRASI: waktu maju 90 deg = jarak sensor ke poros roda / kecepatan
+#define ACUTE_ADVANCE_MS        95      // Waktu maju ke ujung sudut lancip (V-turn) sebelum pivot tajam
 #define PIVOT_BRAKE_MS          35      // Jeda rem 35ms sebelum pivot agar roda kuning tidak selip di keramik
-#define PIVOT_SPEED             110     // Putar di tempat closed-loop sampai sensor tengah S3 kena garis
-#define PIVOT_MIN_MS            55      // Waktu minimum pivot normal (sesudah rem) sebelum boleh berhenti
+#define PIVOT_SPEED             110     // Putar di tempat closed-loop untuk 90 deg & garis hilang
+#define ACUTE_PIVOT_SPEED       120     // Putar lebih tegas untuk sudut lancip (belok balik 120-150 deg)
+#define PIVOT_MIN_MS            55      // Waktu minimum pivot 90 deg (sesudah rem) sebelum boleh berhenti
+#define PIVOT_ACUTE_MIN_MS      165     // Waktu minimum sudut lancip agar tidak tersangkut kaki garis masuk
 #define PIVOT_UTURN_MIN_MS      280     // Waktu minimum putar balik 180 deg (sesudah rem) sebelum boleh berhenti
 #define PIVOT_TIMEOUT_MS        950     // Batas aman satu arah sapu sebelum balik arah
 #define GAP_SPEED               110     // Kecepatan maju lurus melintasi garis putus
@@ -86,4 +89,7 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {32, 33, 34, 35, 36};
 #define JUNCTION_DEFAULT_DIR    -1      // Arah default simpang T tanpa lurus: -1 kiri, +1 kanan
 #define UTURN_DIR               -1      // Arah putar balik 180 di jalan buntu: -1 kiri, +1 kanan
 #define SPEED_DROP_PER_ERR      8       // Kecepatan turun otomatis saat error besar (-4..+4 -> turun maks ~32 PWM)
-#define MIN_FOLLOW_SPEED        85      // Batas bawah kecepatan ikut garis saat koreksi tajam
+#define MIN_FOLLOW_SPEED        85      // Batas bawah kecepatan ikut garis saat melengkung / sudut tumpul
+#define CURVE_STEER_ALPHA       0.72f   // Filter halus kemudi melengkung (0.5=sangat lembut, 1.0=tanpa filter)
+#define OBTUSE_ERR_THRESH       2.15f   // Ambang |error| untuk masuk mode belok sudut tumpul progresif
+#define OBTUSE_TURN_BOOST       1.22f   // Penguat koreksi belok di sudut tumpul (120-150 deg) tanpa pivot kaku

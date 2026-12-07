@@ -75,12 +75,16 @@ public:
       lineError_ = 0.0f;
       sharpTurnDir_ = 0;
     } else {
+      float analogWeightSum = 0.0f;
+      float analogStrengthSum = 0.0f;
+
       for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
         int raw = readAdcAvg2(LINE_SENSOR_PINS[i]);
         lineRaw_[i] = raw;
 
         if (!lineEnabled_ || !lineMask_[i]) {
           lineState_[i] = 0;
+          lineStrength_[i] = 0.0f;
           continue;
         }
 
@@ -94,6 +98,25 @@ public:
 
         bool onLine = lineActiveLow_ ? (raw < thresh) : (raw > thresh);
         lineState_[i] = onLine ? 1 : 0;
+
+        // Kekuatan analog kontinu (0.0 .. 1.0) agar lintasan melengkung terbaca halus tanpa patah-patah
+        float strength = 0.0f;
+        if (span >= 180 && manualThreshold_ == 0) {
+          float norm = constrain((float)(raw - calMin_[i]) / (float)span, 0.0f, 1.0f);
+          strength = lineActiveLow_ ? (1.0f - norm) : norm;
+          strength = constrain((strength - 0.15f) / 0.85f, 0.0f, 1.0f);
+        } else {
+          float denom = max(120.0f, (float)thresh * 0.65f);
+          float diff = lineActiveLow_ ? (float)(thresh - raw) : (float)(raw - thresh);
+          strength = onLine ? constrain(0.35f + (diff / denom) * 0.65f, 0.35f, 1.0f)
+                            : constrain(0.20f + (diff / denom) * 0.20f, 0.0f, 0.20f);
+        }
+        lineStrength_[i] = strength;
+        if (strength > 0.12f) {
+          analogWeightSum += weights[i] * strength;
+          analogStrengthSum += strength;
+        }
+
         if (onLine) {
           sum += weights[i];
           activeCount++;
@@ -111,6 +134,9 @@ public:
 
       // Deteksi pola sudut patah 90 derajat: 3-4 sensor berturutan di satu sisi aktif
       sharpTurnDir_ = 0;
+      // Deteksi pola sudut lancip (V-turn < 90 deg): ada celah putih di antara kaki masuk & kaki keluar!
+      // Contoh kiri: [1,0,1,0,0], [1,0,0,1,0], [1,1,0,1,0] | Contoh kanan: [0,0,1,0,1], [0,1,0,0,1], [0,1,0,1,1]
+      acuteTurnDir_ = 0;
       if (lineEnabled_) {
         bool leftCorner = lineState_[0] && lineState_[1] && lineState_[2] && !lineState_[4];
         bool rightCorner = lineState_[4] && lineState_[3] && lineState_[2] && !lineState_[0];
@@ -121,12 +147,32 @@ public:
           sharpTurnDir_ = 1;
           lastLineDir_ = 1;
         }
+
+        bool leftAcute = lineState_[0] && !lineState_[4] &&
+                         ((!lineState_[1] && (lineState_[2] || lineState_[3])) ||
+                          (lineState_[1] && !lineState_[2] && lineState_[3]));
+        bool rightAcute = lineState_[4] && !lineState_[0] &&
+                          ((!lineState_[3] && (lineState_[2] || lineState_[1])) ||
+                           (lineState_[3] && !lineState_[2] && lineState_[1]));
+        if (leftAcute && !rightAcute) {
+          acuteTurnDir_ = -1;
+          lastLineDir_ = -1;
+        } else if (rightAcute && !leftAcute) {
+          acuteTurnDir_ = 1;
+          lastLineDir_ = 1;
+        }
       }
 
       if (!lineEnabled_) {
         lineError_ = 0.0f;
       } else if (lineDetected_) {
-        lineError_ = sum;
+        // Gabungkan centroid analog halus (saat 1-2 sensor aktif di kurva) dengan bobot diskrit (saat siku/tumpul)
+        if (activeCount <= 2 && analogStrengthSum > 0.25f) {
+          float analogErr = constrain(analogWeightSum / analogStrengthSum, -4.0f, 4.0f);
+          lineError_ = (analogErr * 0.65f) + ((sum / activeCount) * 0.35f);
+        } else {
+          lineError_ = sum;
+        }
         lastValidError_ = lineError_;
       } else {
         lineError_ = (lastLineDir_ >= 0) ? 6.0f : -6.0f;
@@ -210,6 +256,7 @@ public:
   float lineError() const { return lineError_; }
   int lastLineDir() const { return lastLineDir_; }     // -1 = Kiri, +1 = Kanan
   int sharpTurnDir() const { return sharpTurnDir_; }   // -1 = Siku 90 Kiri, +1 = Siku 90 Kanan, 0 = Normal
+  int acuteTurnDir() const { return acuteTurnDir_; }   // -1 = Sudut Lancip Kiri (V), +1 = Sudut Lancip Kanan (V)
   bool flameDetected() const { return flameDetected_; }
   int flameRaw() const { return flameRaw_; }
   bool fanOn() const { return fanOn_; }
@@ -224,6 +271,7 @@ private:
 
   uint8_t lineState_[LINE_SENSOR_COUNT] = {0, 0, 0, 0, 0};
   int lineRaw_[LINE_SENSOR_COUNT] = {0, 0, 0, 0, 0};
+  float lineStrength_[LINE_SENSOR_COUNT] = {0, 0, 0, 0, 0};
   int calMin_[LINE_SENSOR_COUNT] = {100, 100, 100, 100, 100};
   int calMax_[LINE_SENSOR_COUNT] = {1200, 1200, 1200, 1200, 1200};
   uint8_t lineMask_[LINE_SENSOR_COUNT] = {1, 1, 1, 1, 1};
@@ -238,6 +286,7 @@ private:
   float lastValidError_ = 0.0f;
   int lastLineDir_ = 1;
   int sharpTurnDir_ = 0;
+  int acuteTurnDir_ = 0;
   bool flameDetected_ = false;
   int flameRaw_ = 0;
   bool fanOn_ = false;

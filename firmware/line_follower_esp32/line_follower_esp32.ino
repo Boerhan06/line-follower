@@ -17,7 +17,9 @@ static const char *NVS_NS = "lf-w32";
 
 enum RobotMode { MODE_IDLE = 0, MODE_AUTO, MODE_MANUAL };
 enum LineState { LS_FOLLOW, LS_ADVANCE, LS_PIVOT, LS_GAP };
+enum PivotKind { PK_NORMAL = 0, PK_ACUTE, PK_UTURN };
 void enterState(LineState s);
+void startPivot(int dir, PivotKind kind);
 
 MotorTB6612 motors;
 RobotSensors sensors;
@@ -114,9 +116,12 @@ unsigned long lastOuterAt = 0;
 unsigned long ignoreEventsUntil = 0;
 unsigned long straightSince = 0;
 int pivotDir = 1; // +1 kanan, -1 kiri
-bool pivotIsUturn = false;
+PivotKind pivotKind = PK_NORMAL;
 bool pivotFlipped = false;
 bool cornerL = false, cornerR = false;
+bool advanceForAcute = false;
+int acuteHintDir = 0;
+float steerFiltered = 0.0f;
 
 float pidIntegral = 0.0f;
 float pidLastError = 0.0f;
@@ -134,9 +139,12 @@ void resetLineLogic() {
   ignoreEventsUntil = 0;
   straightSince = 0;
   pivotFlipped = false;
-  pivotIsUturn = false;
+  pivotKind = PK_NORMAL;
   cornerL = false;
   cornerR = false;
+  advanceForAcute = false;
+  acuteHintDir = 0;
+  steerFiltered = 0.0f;
   pidIntegral = 0.0f;
   pidLastError = 0.0f;
 }
@@ -499,11 +507,12 @@ int onCount() {
   return n;
 }
 
-void startPivot(int dir, bool uturn) {
+void startPivot(int dir, PivotKind kind) {
   motors.brake(); // Buang momentum maju sebelum pivot agar tidak bablas lewat titik tikungan
   pivotDir = dir;
-  pivotIsUturn = uturn;
+  pivotKind = kind;
   pivotFlipped = false;
+  steerFiltered = 0.0f;
   enterState(LS_PIVOT);
 }
 
@@ -517,38 +526,67 @@ void runLineLogic() {
 
   switch (lineState) {
   case LS_FOLLOW: {
-    // 1) Garis hilang: bedakan tikungan tajam (tepi baru aktif <120ms) vs garis putus (hilang dari tengah)
+    // 1) Garis hilang: bedakan tikungan tajam (tepi baru aktif <130ms) vs garis putus (hilang dari tengah)
     if (n == 0) {
       if (lastOuterAt > 0 && (now - lastOuterAt < LOST_CORNER_WINDOW_MS)) {
-        startPivot(sensors.lastLineDir() >= 0 ? 1 : -1, false);
+        startPivot(sensors.lastLineDir() >= 0 ? 1 : -1, PK_NORMAL);
       } else {
         enterState(LS_GAP);
       }
       return;
     }
 
-    // 2) Sudut tajam 90° / persimpangan T / + (minimal 3 sensor aktif & ada tepi L/R)
-    if ((long)(now - ignoreEventsUntil) >= 0 && n >= 3 && (L || R)) {
-      cornerL = L;
-      cornerR = R;
+    // 2) Deteksi Sudut Lancip (pola V terpisah: misal [1,0,1,0,0] atau [0,0,1,0,1])
+    int acuteDir = sensors.acuteTurnDir();
+    if ((long)(now - ignoreEventsUntil) >= 0 && acuteDir != 0) {
+      cornerL = (acuteDir < 0);
+      cornerR = (acuteDir > 0);
+      advanceForAcute = true;
+      acuteHintDir = acuteDir;
       enterState(LS_ADVANCE);
       return;
     }
 
-    // 3) PID normal untuk lurus, lengkung landai, 30°, 45°, zig-zag
+    // 3) Sudut Siku 90 deg / persimpangan T / + (minimal 3 sensor aktif & ada tepi L/R)
+    if ((long)(now - ignoreEventsUntil) >= 0 && n >= 3 && (L || R)) {
+      cornerL = L;
+      cornerR = R;
+      advanceForAcute = false;
+      acuteHintDir = 0;
+      enterState(LS_ADVANCE);
+      return;
+    }
+
+    // 4) PID Kontinu Analog untuk Lurus, Lintasan Melengkung (Arc), dan Sudut Tumpul (120-150 deg)
     float error = sensors.lineError();
+    float absErr = fabsf(error);
     pidIntegral = constrain(pidIntegral + error, -100.0f, 100.0f);
     float derivative = error - pidLastError;
     pidLastError = error;
-    float corr = (kp * error) + (ki * pidIntegral) + (kd * derivative);
-    corr = constrain(corr, -220.0f, 220.0f);
 
-    // Makin jauh dari tengah, kecepatan turun otomatis agar stabil di tikungan
-    int spd = baseSpeed - (int)(fabsf(error) * SPEED_DROP_PER_ERR);
+    float rawCorr = (kp * error) + (ki * pidIntegral) + (kd * derivative);
+
+    // Sudut Tumpul (|error| >= 2.15, misal belokan 30-60 deg): perkuat koreksi diferensial tanpa pivot kaku
+    bool isObtuse = (absErr >= OBTUSE_ERR_THRESH);
+    bool isCurve = (!isObtuse && absErr >= 0.65f);
+    if (isObtuse) {
+      rawCorr *= OBTUSE_TURN_BOOST;
+    }
+
+    rawCorr = constrain(rawCorr, -220.0f, 220.0f);
+    // Filter kemudi halus di lintasan melengkung (anti-zigzag), langsung responsif di sudut tumpul
+    if (isCurve) {
+      steerFiltered += CURVE_STEER_ALPHA * (rawCorr - steerFiltered);
+    } else {
+      steerFiltered = rawCorr;
+    }
+
+    // Makin jauh dari tengah, kecepatan turun otomatis agar stabil di kurva & sudut tumpul
+    int spd = baseSpeed - (int)(absErr * SPEED_DROP_PER_ERR);
     spd = max(spd, MIN_FOLLOW_SPEED);
 
     // Boost lurus hanya setelah benar-benar lurus stabil > 250 ms
-    bool pureCenter = C && !L && !sensors.lineAt(1) && !sensors.lineAt(3) && !R;
+    bool pureCenter = C && !L && !sensors.lineAt(1) && !sensors.lineAt(3) && !R && absErr < 0.35f;
     if (pureCenter) {
       if (straightSince == 0) straightSince = now;
       if (now - straightSince > 250) spd = min(baseSpeed + 25, 220);
@@ -556,31 +594,55 @@ void runLineLogic() {
       straightSince = 0;
     }
 
-    motors.drive(constrain(spd + (int)corr, -255, 255),
-                 constrain(spd - (int)corr, -255, 255));
-    robotState = "MENGIKUTI GARIS";
+    int leftOut = constrain(spd + (int)steerFiltered, -255, 255);
+    int rightOut = constrain(spd - (int)steerFiltered, -255, 255);
+
+    // Di lintasan melengkung halus (bukan sudut tumpul), jaga roda dalam tidak mendadak mundur agar tetap mengalir mulus
+    if (isCurve) {
+      if (leftOut < 0) leftOut = 0;
+      if (rightOut < 0) rightOut = 0;
+    }
+
+    motors.drive(leftOut, rightOut);
+    if (isObtuse) {
+      robotState = (error > 0) ? "SUDUT TUMPUL KANAN" : "SUDUT TUMPUL KIRI";
+    } else if (isCurve) {
+      robotState = (error > 0) ? "MELENGKUNG KANAN" : "MELENGKUNG KIRI";
+    } else {
+      robotState = "MENGIKUTI GARIS";
+    }
     return;
   }
 
   case LS_ADVANCE: {
     motors.drive(ADVANCE_SPEED, ADVANCE_SPEED);
-    robotState = "MAJU KE TITIK TIKUNG";
+    robotState = advanceForAcute ? "MAJU KE SUDUT LANCIP" : "MAJU KE TITIK TIKUNG";
     if (L) cornerL = true;
     if (R) cornerR = true;
-    if (now - lsSince >= ADVANCE_MS) {
+    unsigned long advTarget = advanceForAcute ? ACUTE_ADVANCE_MS : ADVANCE_MS;
+    if (now - lsSince >= advTarget) {
+      // Jika sebelumnya terdeteksi pola sudut lancip (V-turn), langsung pivot tajam melampaui kaki garis masuk
+      if (advanceForAcute) {
+        int dir = (acuteHintDir != 0) ? acuteHintDir : (cornerL ? -1 : 1);
+        advanceForAcute = false;
+        acuteHintDir = 0;
+        startPivot(dir, PK_ACUTE);
+        return;
+      }
+
       bool straight = C || sensors.lineAt(1) || sensors.lineAt(3);
       if (LEFT_HAND_RULE) {
-        // Aturan Tangan Kiri (Left-Hand Rule): KIRI > LURUS > KANAN > PUTAR BALIK 180°
+        // Aturan Tangan Kiri (Left-Hand Rule): KIRI > LURUS > KANAN > PUTAR BALIK 180
         if (cornerL) {
-          startPivot(-1, false);
+          startPivot(-1, PK_NORMAL);
         } else if (straight) {
           ignoreEventsUntil = now + 260;
           pidLastError = sensors.lineError();
           enterState(LS_FOLLOW);
         } else if (cornerR) {
-          startPivot(1, false);
+          startPivot(1, PK_NORMAL);
         } else {
-          startPivot(UTURN_DIR, true);
+          startPivot(UTURN_DIR, PK_UTURN);
         }
       } else {
         if (straight) {
@@ -589,7 +651,7 @@ void runLineLogic() {
           enterState(LS_FOLLOW);
         } else {
           int dir = (cornerL && !cornerR) ? -1 : ((cornerR && !cornerL) ? 1 : JUNCTION_DEFAULT_DIR);
-          startPivot(dir, false);
+          startPivot(dir, PK_NORMAL);
         }
       }
     }
@@ -606,16 +668,26 @@ void runLineLogic() {
     }
 
     unsigned long spinEl = el - PIVOT_BRAKE_MS;
-    if (pivotDir > 0) motors.drive(PIVOT_SPEED, -PIVOT_SPEED);
-    else motors.drive(-PIVOT_SPEED, PIVOT_SPEED);
-    robotState = pivotIsUturn ? "PUTAR BALIK 180"
-                              : (pivotDir > 0 ? "BELOK KANAN" : "BELOK KIRI");
+    int spd = (pivotKind == PK_ACUTE) ? ACUTE_PIVOT_SPEED : PIVOT_SPEED;
+    if (pivotDir > 0) motors.drive(spd, -spd);
+    else motors.drive(-spd, spd);
 
-    unsigned long minMs = pivotIsUturn ? PIVOT_UTURN_MIN_MS : PIVOT_MIN_MS;
-    if (spinEl >= minMs && C) { // Closed-loop: sensor tengah S3 kena garis -> selesai!
+    if (pivotKind == PK_UTURN) {
+      robotState = "PUTAR BALIK 180";
+    } else if (pivotKind == PK_ACUTE) {
+      robotState = (pivotDir > 0) ? "SUDUT LANCIP KANAN" : "SUDUT LANCIP KIRI";
+    } else {
+      robotState = (pivotDir > 0) ? "BELOK KANAN" : "BELOK KIRI";
+    }
+
+    unsigned long minMs = (pivotKind == PK_UTURN) ? PIVOT_UTURN_MIN_MS
+                        : (pivotKind == PK_ACUTE) ? PIVOT_ACUTE_MIN_MS
+                                                  : PIVOT_MIN_MS;
+    if (spinEl >= minMs && C) { // Closed-loop: sensor tengah S3 kena garis baru -> selesai!
       motors.brake();
       pidIntegral = 0.0f;
       pidLastError = sensors.lineError();
+      steerFiltered = 0.0f;
       ignoreEventsUntil = now + 220;
       straightSince = 0;
       enterState(LS_FOLLOW);
@@ -640,14 +712,15 @@ void runLineLogic() {
     if (n > 0) { // Garis ketemu lagi setelah gap!
       pidIntegral = 0.0f;
       pidLastError = sensors.lineError();
+      steerFiltered = 0.0f;
       straightSince = 0;
       enterState(LS_FOLLOW);
       return;
     }
     motors.drive(GAP_SPEED, GAP_SPEED);
     robotState = "GARIS PUTUS: MAJU LURUS";
-    if (now - lsSince >= GAP_MAX_MS) { // Lewat batas gap -> jalan buntu -> putar balik 180°
-      startPivot(UTURN_DIR, true);
+    if (now - lsSince >= GAP_MAX_MS) { // Lewat batas gap -> jalan buntu -> putar balik 180
+      startPivot(UTURN_DIR, PK_UTURN);
     }
     return;
   }
