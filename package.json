@@ -14,6 +14,9 @@
     "upload:wifi": "node upload-esp.js wifi",
     "upload:auto": "node upload-esp.js auto",
     "build:bin": "node upload-esp.js bin",
+    "build:esp32": "node upload-esp.js esp32:bin",
+    "upload:esp32": "node upload-esp.js esp32:usb",
+    "u:baru": "node upload-esp.js esp32:wifi",
     "hahay": "npm --prefix web-dashboard run dev"
   }
 }
