@@ -31,6 +31,7 @@
 #define MOTOR_PWM_RES       8       // 8-bit: 0..255
 #define MOTOR_CH_LEFT       0
 #define MOTOR_CH_RIGHT      1
+#define MOTOR_MIN_PWM       55      // Kompensasi dead-zone motor DC (PWM < 55 dipetakan ke 55..255 agar tidak macet saat belok)
 #define MOTOR_RAMP_STEP     45      // Soft-start cepat (~25ms per tikungan, tetap redam lonjakan arus brownout)
 
 // --- Sensor Garis IR (5 Channel: Kiri Jauh -> Kanan Jauh) ---
@@ -65,8 +66,8 @@ static const uint8_t LINE_SENSOR_PINS[LINE_SENSOR_COUNT] = {1, 2, 3, 4, 5};
 #define DEFAULT_KP          22.0f
 #define DEFAULT_KI          0.0f
 #define DEFAULT_KD          12.0f
-#define DEFAULT_BASE_SPEED  145     // Kecepatan tikungan 0..255 (lurus otomatis +25)
-#define LINE_LOST_SPIN_MS   0       // 0ms = langsung putar seketika saat semua sensor kehilangan garis (seperti referensi)
-#define LINE_SEARCH_SPEED   165     // Kecepatan putar di tempat mencari garis (1 roda maju, 1 roda mundur)
+#define DEFAULT_BASE_SPEED  135     // Kecepatan dasar 0..255 (stabil untuk tuning & lantai keramik)
+#define LINE_LOST_SPIN_MS   40      // Jeda 40ms sebelum spin agar celah antar sensor tidak salah dianggap garis hilang
+#define LINE_SEARCH_SPEED   115     // Kecepatan putar cari garis (100-120 agar tidak overshoot melewati garis)
 #define LINE_SWEEP_FLIP_MS  1400    // Jika belum ketemu dalam 1.4 detik, otomatis balik arah sapu sisi sebaliknya
 #define MANUAL_WATCHDOG_MS  1200    // Auto-stop motor jika tidak ada perintah manual

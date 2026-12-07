@@ -1,22 +1,18 @@
-#include <Arduino.h>
-#include <WiFi.h>
-#include <esp_wifi.h>
-#include <ESPmDNS.h>
-#include <WebServer.h>
-#include <Preferences.h>
-#include <ArduinoOTA.h>
-#include <Update.h>
 #include "config.h"
+#include "dashboard.h"
 #include "motor_tb6612.h"
 #include "sensors.h"
-#include "dashboard.h"
 #include "ws_server.h"
+#include <Arduino.h>
+#include <ArduinoOTA.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <Update.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
 
-enum RobotMode {
-  MODE_IDLE = 0,
-  MODE_AUTO,
-  MODE_MANUAL
-};
+enum RobotMode { MODE_IDLE = 0, MODE_AUTO, MODE_MANUAL };
 
 MotorTB6612 motors;
 RobotSensors sensors;
@@ -38,13 +34,13 @@ int baseSpeed = DEFAULT_BASE_SPEED;
 void loadPidFromFlash() {
   prefs.begin("lf-pid", true);
   int pidVer = prefs.getInt("pidVer", 1);
-  if (pidVer >= 2) {
+  if (pidVer >= 3) {
     kp = prefs.getFloat("kp", DEFAULT_KP);
     ki = prefs.getFloat("ki", DEFAULT_KI);
     kd = prefs.getFloat("kd", DEFAULT_KD);
     baseSpeed = prefs.getInt("spd", DEFAULT_BASE_SPEED);
   } else {
-    // Migrasi otomatis ke skala PID diskrit referensi (Kp=22, Ki=0, Kd=12)
+    // Migrasi otomatis ke default PID terbaru (Kp=22, Ki=0, Kd=12, Base=135)
     kp = DEFAULT_KP;
     ki = DEFAULT_KI;
     kd = DEFAULT_KD;
@@ -77,7 +73,7 @@ void loadPidFromFlash() {
 
 void savePidToFlash() {
   prefs.begin("lf-pid", false);
-  prefs.putInt("pidVer", 2);
+  prefs.putInt("pidVer", 3);
   prefs.putFloat("kp", kp);
   prefs.putFloat("ki", ki);
   prefs.putFloat("kd", kd);
@@ -88,7 +84,8 @@ void savePidToFlash() {
 void saveLineConfigToFlash() {
   uint8_t bits = 0;
   for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
-    if (sensors.lineMaskAt(i)) bits |= (1 << i);
+    if (sensors.lineMaskAt(i))
+      bits |= (1 << i);
   }
   prefs.begin("lf-pid", false);
   prefs.putBool("lEn", sensors.lineEnabled());
@@ -114,6 +111,7 @@ unsigned long lineLostSince = 0;
 bool wasLineLost = false;
 int sharpLockDir = 0;
 unsigned long sharpLockUntil = 0;
+unsigned long sharpCooldownUntil = 0;
 
 // Pemadaman api otomatis
 bool extinguishing = false;
@@ -129,62 +127,84 @@ int fanTargetPwm = FAN_AUTO_PWM_PCT;
 String serialRxBuf = "";
 unsigned long lastSerialTelemetryAt = 0;
 
-// Tombol fisik BOOT (GPIO 0): klik singkat = Auto/Siaga, tahan 1.8s = Kalibrasi 4 detik
+// Tombol fisik BOOT (GPIO 0): klik singkat = Auto/Siaga, tahan 1.8s = Kalibrasi
+// 4 detik
 bool bootPrevPressed = false;
 bool bootLongHandled = false;
 unsigned long bootPressedAt = 0;
 unsigned long bootAutoStartAt = 0;
 
-// --- Helper sederhana parsing field dari body JSON datar (tanpa library tambahan) ---
-String extractJsonString(const String& body, const char* key) {
+// --- Helper sederhana parsing field dari body JSON datar (tanpa library
+// tambahan) ---
+String extractJsonString(const String &body, const char *key) {
   String pattern = String("\"") + key + "\"";
   int k = body.indexOf(pattern);
-  if (k < 0) return "";
+  if (k < 0)
+    return "";
   int colon = body.indexOf(':', k + pattern.length());
-  if (colon < 0) return "";
+  if (colon < 0)
+    return "";
   int q1 = body.indexOf('"', colon + 1);
-  if (q1 < 0) return "";
+  if (q1 < 0)
+    return "";
   int q2 = body.indexOf('"', q1 + 1);
-  if (q2 < 0) return "";
+  if (q2 < 0)
+    return "";
   return body.substring(q1 + 1, q2);
 }
 
-bool extractJsonFloat(const String& body, const char* key, float& outVal) {
+bool extractJsonFloat(const String &body, const char *key, float &outVal) {
   String pattern = String("\"") + key + "\"";
   int k = body.indexOf(pattern);
-  if (k < 0) return false;
+  if (k < 0)
+    return false;
   int colon = body.indexOf(':', k + pattern.length());
-  if (colon < 0) return false;
+  if (colon < 0)
+    return false;
   int start = colon + 1;
-  while (start < (int)body.length() && (body[start] == ' ' || body[start] == '\t')) start++;
+  while (start < (int)body.length() &&
+         (body[start] == ' ' || body[start] == '\t'))
+    start++;
   int end = start;
   while (end < (int)body.length() &&
          (isDigit(body[end]) || body[end] == '-' || body[end] == '.')) {
     end++;
   }
-  if (end <= start) return false;
+  if (end <= start)
+    return false;
   outVal = body.substring(start, end).toFloat();
   return true;
 }
 
-bool extractJsonBool(const String& body, const char* key, bool& outVal) {
+bool extractJsonBool(const String &body, const char *key, bool &outVal) {
   String pattern = String("\"") + key + "\"";
   int k = body.indexOf(pattern);
-  if (k < 0) return false;
+  if (k < 0)
+    return false;
   int colon = body.indexOf(':', k + pattern.length());
-  if (colon < 0) return false;
+  if (colon < 0)
+    return false;
   String tail = body.substring(colon + 1);
   tail.trim();
-  if (tail.startsWith("true")) { outVal = true; return true; }
-  if (tail.startsWith("false")) { outVal = false; return true; }
+  if (tail.startsWith("true")) {
+    outVal = true;
+    return true;
+  }
+  if (tail.startsWith("false")) {
+    outVal = false;
+    return true;
+  }
   return false;
 }
 
-const char* modeToStr(RobotMode m) {
+const char *modeToStr(RobotMode m) {
   switch (m) {
-    case MODE_AUTO:   return "AUTO";
-    case MODE_MANUAL: return "MANUAL";
-    default:          return "IDLE";
+  case MODE_AUTO:
+    return "AUTO";
+  case MODE_MANUAL:
+    return "MANUAL";
+  default:
+    return "IDLE";
   }
 }
 
@@ -205,46 +225,52 @@ void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", DASHBOARD_HTML);
 }
 
-String buildStatusJson(const char* devName) {
-  String json = "{";
+String buildStatusJson(const char *devName) {
+  String json;
+  json.reserve(1024);
+  json += "{";
   json += "\"device\":\"" + String(devName) + "\",";
-  json += "\"staIp\":\"" + (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("")) + "\",";
+  json +=
+      "\"staIp\":\"" +
+      (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("")) +
+      "\",";
   json += "\"isSimulator\":false,";
   json += "\"mode\":\"" + String(modeToStr(currentMode)) + "\",";
   json += "\"state\":\"" + robotState + "\",";
-  json += "\"lineSensors\":[" +
-          String(sensors.lineAt(0)) + "," +
-          String(sensors.lineAt(1)) + "," +
-          String(sensors.lineAt(2)) + "," +
-          String(sensors.lineAt(3)) + "," +
-          String(sensors.lineAt(4)) + "],";
-  json += "\"lineRaw\":[" +
-          String(sensors.lineRawAt(0)) + "," +
-          String(sensors.lineRawAt(1)) + "," +
-          String(sensors.lineRawAt(2)) + "," +
-          String(sensors.lineRawAt(3)) + "," +
+  json += "\"lineSensors\":[" + String(sensors.lineAt(0)) + "," +
+          String(sensors.lineAt(1)) + "," + String(sensors.lineAt(2)) + "," +
+          String(sensors.lineAt(3)) + "," + String(sensors.lineAt(4)) + "],";
+  json += "\"lineRaw\":[" + String(sensors.lineRawAt(0)) + "," +
+          String(sensors.lineRawAt(1)) + "," + String(sensors.lineRawAt(2)) +
+          "," + String(sensors.lineRawAt(3)) + "," +
           String(sensors.lineRawAt(4)) + "],";
-  json += "\"lineEnabled\":" + String(sensors.lineEnabled() ? "true" : "false") + ",";
-  json += "\"lineActiveLow\":" + String(sensors.lineActiveLow() ? "true" : "false") + ",";
+  json +=
+      "\"lineEnabled\":" + String(sensors.lineEnabled() ? "true" : "false") +
+      ",";
+  json += "\"lineActiveLow\":" +
+          String(sensors.lineActiveLow() ? "true" : "false") + ",";
   json += "\"lineSensitivity\":" + String(sensors.sensitivityPct()) + ",";
   json += "\"lineThreshold\":" + String(sensors.activeThreshold()) + ",";
-  json += "\"lineCalibrating\":" + String(sensors.isCalibrating() ? "true" : "false") + ",";
-  json += "\"lineMask\":[" +
-          String(sensors.lineMaskAt(0)) + "," +
-          String(sensors.lineMaskAt(1)) + "," +
-          String(sensors.lineMaskAt(2)) + "," +
-          String(sensors.lineMaskAt(3)) + "," +
+  json += "\"lineCalibrating\":" +
+          String(sensors.isCalibrating() ? "true" : "false") + ",";
+  json += "\"lineMask\":[" + String(sensors.lineMaskAt(0)) + "," +
+          String(sensors.lineMaskAt(1)) + "," + String(sensors.lineMaskAt(2)) +
+          "," + String(sensors.lineMaskAt(3)) + "," +
           String(sensors.lineMaskAt(4)) + "],";
-  json += "\"lineDetected\":" + String(sensors.lineDetected() ? "true" : "false") + ",";
+  json +=
+      "\"lineDetected\":" + String(sensors.lineDetected() ? "true" : "false") +
+      ",";
   json += "\"lineError\":" + String(sensors.lineError(), 2) + ",";
-  json += "\"flameDetected\":" + String(sensors.flameDetected() ? "true" : "false") + ",";
+  json += "\"flameDetected\":" +
+          String(sensors.flameDetected() ? "true" : "false") + ",";
   json += "\"flameRaw\":" + String(sensors.flameRaw()) + ",";
   json += "\"fanOn\":" + String(sensors.fanOn() ? "true" : "false") + ",";
   json += "\"fanPwm\":" + String(sensors.fanPwmPct()) + ",";
   json += "\"leftPwm\":" + String(motors.leftPwm()) + ",";
   json += "\"rightPwm\":" + String(motors.rightPwm()) + ",";
   json += "\"baseSpeed\":" + String(baseSpeed) + ",";
-  json += "\"pid\":{\"kp\":" + String(kp, 2) + ",\"ki\":" + String(ki, 2) + ",\"kd\":" + String(kd, 2) + "},";
+  json += "\"pid\":{\"kp\":" + String(kp, 2) + ",\"ki\":" + String(ki, 2) +
+          ",\"kd\":" + String(kd, 2) + "},";
   json += "\"uptimeMs\":" + String(millis());
   json += "}";
   return json;
@@ -255,39 +281,70 @@ void handleStatus() {
   server.send(200, "application/json", buildStatusJson("ESP32-S3 SuperMini"));
 }
 
+void startAutoMode() {
+  pidIntegral = 0.0f;
+  pidLastError = 0.0f;
+  lineLostSince = 0;
+  wasLineLost = false;
+  sharpLockDir = 0;
+  sharpLockUntil = 0;
+  sharpCooldownUntil = 0;
+  extinguishing = false;
+  currentMode = MODE_AUTO;
+  robotState = "MENGIKUTI GARIS";
+}
+
+void startManualMode() {
+  pidIntegral = 0.0f;
+  pidLastError = 0.0f;
+  lineLostSince = 0;
+  wasLineLost = false;
+  sharpLockDir = 0;
+  extinguishing = false;
+  currentMode = MODE_MANUAL;
+  manualCmd = "STOP";
+  motors.stop();
+  robotState = "KONTROL MANUAL";
+}
+
+void startIdleMode(const char *stateLabel = "SIAGA", bool useBrake = true) {
+  pidIntegral = 0.0f;
+  pidLastError = 0.0f;
+  lineLostSince = 0;
+  wasLineLost = false;
+  sharpLockDir = 0;
+  extinguishing = false;
+  manualCmd = "STOP";
+  currentMode = MODE_IDLE;
+  if (useBrake)
+    motors.brake();
+  else
+    motors.stop();
+  sensors.setFan(false, 0);
+  robotState = stateLabel;
+}
+
 void processSerialCommand(String line) {
   line.trim();
-  if (!line.startsWith("CMD:")) return;
+  if (!line.startsWith("CMD:"))
+    return;
 
   if (line == "CMD:ESTOP") {
-    currentMode = MODE_IDLE;
-    extinguishing = false;
-    manualCmd = "STOP";
-    motors.brake();
-    sensors.setFan(false, 0);
-    robotState = "DARURAT BERHENTI";
+    startIdleMode("DARURAT BERHENTI", true);
   } else if (line.startsWith("CMD:MODE:")) {
     String m = line.substring(9);
     m.toUpperCase();
-    pidIntegral = 0.0f;
-    pidLastError = 0.0f;
-    extinguishing = false;
     if (m == "AUTO") {
-      currentMode = MODE_AUTO;
-      robotState = "MENGIKUTI GARIS";
+      startAutoMode();
     } else if (m == "MANUAL") {
-      currentMode = MODE_MANUAL;
-      manualCmd = "STOP";
-      motors.stop();
-      robotState = "KONTROL MANUAL";
+      startManualMode();
     } else {
-      currentMode = MODE_IDLE;
-      motors.stop();
-      sensors.setFan(false, 0);
-      robotState = "SIAGA";
+      startIdleMode("SIAGA", false);
     }
   } else if (line.startsWith("CMD:DRIVE:")) {
-    // Format: CMD:DRIVE:FORWARD:135
+    // Abaikan perintah DRIVE nyasar saat mode AUTO sedang aktif
+    if (currentMode == MODE_AUTO)
+      return;
     String rest = line.substring(10);
     int sep = rest.indexOf(':');
     String cmd = (sep >= 0) ? rest.substring(0, sep) : rest;
@@ -346,23 +403,12 @@ void handleMode() {
   String m = extractJsonString(body, "mode");
   m.toUpperCase();
 
-  pidIntegral = 0.0f;
-  pidLastError = 0.0f;
-  extinguishing = false;
-
   if (m == "AUTO") {
-    currentMode = MODE_AUTO;
-    robotState = "MENGIKUTI GARIS";
+    startAutoMode();
   } else if (m == "MANUAL") {
-    currentMode = MODE_MANUAL;
-    manualCmd = "STOP";
-    motors.stop();
-    robotState = "KONTROL MANUAL";
+    startManualMode();
   } else {
-    currentMode = MODE_IDLE;
-    motors.stop();
-    sensors.setFan(false, 0);
-    robotState = "SIAGA";
+    startIdleMode("SIAGA", false);
   }
   handleStatus();
 }
@@ -371,8 +417,14 @@ void runManualControl();
 
 void handleControl() {
   sendCorsHeaders();
+  // Jangan biarkan perintah DRIVE / STOP otomatis memutus mode AUTO yang sedang jalan
+  if (currentMode == MODE_AUTO) {
+    handleStatus();
+    return;
+  }
   String body = server.arg("plain");
-  String cmd = server.hasArg("cmd") ? server.arg("cmd") : extractJsonString(body, "cmd");
+  String cmd =
+      server.hasArg("cmd") ? server.arg("cmd") : extractJsonString(body, "cmd");
   cmd.toUpperCase();
 
   float spd = (float)manualSpeed;
@@ -389,7 +441,6 @@ void handleControl() {
   manualCmd = cmd.length() ? cmd : "STOP";
   lastManualCmdAt = millis();
 
-  // Terapkan langsung ke motor TB6612FNG (<1ms) agar respon JSON langsung memuat PWM terbaru
   runManualControl();
   handleStatus();
 }
@@ -413,10 +464,14 @@ void handlePid() {
   sendCorsHeaders();
   String body = server.arg("plain");
   float v = 0.0f;
-  if (extractJsonFloat(body, "kp", v)) kp = constrain(v, 0.0f, 200.0f);
-  if (extractJsonFloat(body, "ki", v)) ki = constrain(v, 0.0f, 50.0f);
-  if (extractJsonFloat(body, "kd", v)) kd = constrain(v, 0.0f, 200.0f);
-  if (extractJsonFloat(body, "baseSpeed", v)) baseSpeed = constrain((int)v, 40, 255);
+  if (extractJsonFloat(body, "kp", v))
+    kp = constrain(v, 0.0f, 200.0f);
+  if (extractJsonFloat(body, "ki", v))
+    ki = constrain(v, 0.0f, 50.0f);
+  if (extractJsonFloat(body, "kd", v))
+    kd = constrain(v, 0.0f, 200.0f);
+  if (extractJsonFloat(body, "baseSpeed", v))
+    baseSpeed = constrain((int)v, 40, 255);
   pidIntegral = 0.0f;
   savePidToFlash();
   handleStatus();
@@ -430,7 +485,8 @@ void handleLineConfig() {
   float sensF = (float)sensors.sensitivityPct();
   float thrF = -1.0f;
   uint8_t mask[LINE_SENSOR_COUNT];
-  for (int i = 0; i < LINE_SENSOR_COUNT; i++) mask[i] = sensors.lineMaskAt(i);
+  for (int i = 0; i < LINE_SENSOR_COUNT; i++)
+    mask[i] = sensors.lineMaskAt(i);
 
   extractJsonBool(body, "enabled", enabled);
   extractJsonBool(body, "activeLow", activeLow);
@@ -447,16 +503,20 @@ void handleLineConfig() {
       int pos = 0;
       for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
         int comma = arrStr.indexOf(',', pos);
-        String tok = (comma >= 0) ? arrStr.substring(pos, comma) : arrStr.substring(pos);
+        String tok =
+            (comma >= 0) ? arrStr.substring(pos, comma) : arrStr.substring(pos);
         tok.trim();
-        if (tok.length() > 0) mask[i] = (tok.toInt() != 0) ? 1 : 0;
-        if (comma < 0) break;
+        if (tok.length() > 0)
+          mask[i] = (tok.toInt() != 0) ? 1 : 0;
+        if (comma < 0)
+          break;
         pos = comma + 1;
       }
     }
   }
 
-  sensors.setLineConfig(enabled, activeLow, mask, (int)sensF, hasThr ? (int)thrF : -1);
+  sensors.setLineConfig(enabled, activeLow, mask, (int)sensF,
+                        hasThr ? (int)thrF : -1);
   saveLineConfigToFlash();
   handleStatus();
 }
@@ -473,13 +533,7 @@ void handleLineCalibrate() {
 
 void handleEstop() {
   sendCorsHeaders();
-  currentMode = MODE_IDLE;
-  extinguishing = false;
-  manualCmd = "STOP";
-  motors.brake();
-  sensors.setFan(false, 0);
-  sharpLockDir = 0;
-  robotState = "DARURAT BERHENTI";
+  startIdleMode("DARURAT BERHENTI", true);
   handleStatus();
 }
 
@@ -515,26 +569,29 @@ void runAutoControl(float dt) {
 
   unsigned long nowMs = millis();
 
-  // 1. Deteksi & eksekusi khusus tikungan siku 90 derajat ([1,1,1,0,0] atau [0,0,1,1,1])
+  // 1. Deteksi & eksekusi khusus tikungan siku 90 derajat (hanya picu jika belum terkunci & lewat cooldown)
   int sharpDir = sensors.sharpTurnDir();
-  if (sharpDir != 0) {
+  if (sharpLockDir == 0 && (long)(nowMs - sharpCooldownUntil) >= 0 &&
+      sharpDir != 0) {
     sharpLockDir = sharpDir;
-    sharpLockUntil = nowMs + 420; // Kunci pivot tajam maks 420ms (lepas lebih cepat begitu S3 mengunci lurus lagi)
+    sharpLockUntil = nowMs + 420;
     lineLostSince = 0;
     wasLineLost = true;
     pidIntegral = 0.0f;
   }
 
   if (sharpLockDir != 0) {
-    // Lepas kunci 90 derajat segera setelah garis lurus kembali tepat di tengah (hanya S3 aktif atau S2/S3/S4 tanpa pinggir)
-    bool centeredAgain = sensors.lineAt(2) && !sensors.lineAt(0) && !sensors.lineAt(4);
-    if ((long)(nowMs - sharpLockUntil) >= 0 || (sharpDir == 0 && centeredAgain)) {
+    bool centeredAgain =
+        sensors.lineAt(2) && !sensors.lineAt(0) && !sensors.lineAt(4);
+    bool timedOut = (long)(nowMs - sharpLockUntil) >= 0;
+    if (timedOut || (sharpDir == 0 && centeredAgain)) {
       sharpLockDir = 0;
+      sharpCooldownUntil = nowMs + 160;
       pidIntegral = 0.0f;
       pidLastError = sensors.lineError();
     } else {
-      int pivotSpd = constrain((int)(baseSpeed * 1.08f), 130, 165);
-      int revSpd = (int)(pivotSpd * 0.88f);
+      int pivotSpd = constrain((int)(baseSpeed * 1.05f), 115, 150);
+      int revSpd = (int)(pivotSpd * 0.85f);
       if (sharpLockDir > 0) {
         motors.drive(pivotSpd, -revSpd);
         robotState = "BELOK 90 KANAN";
@@ -546,29 +603,28 @@ void runAutoControl(float dt) {
     }
   }
 
-  // 2. Jika garis hitam hilang / tikungan patah -> cepat putar ke arah sisi terakhir garis (Kiri / Kanan)!
+  // 2. Jika garis hitam hilang -> tunggu 40ms debounce lalu putar di tempat (100-120 PWM agar tidak overshoot)
   if (!sensors.lineDetected()) {
-    if (lineLostSince == 0) lineLostSince = nowMs;
+    if (lineLostSince == 0)
+      lineLostSince = nowMs;
     unsigned long lostElapsed = nowMs - lineLostSince;
 
     if (lostElapsed >= LINE_LOST_SPIN_MS) {
       wasLineLost = true;
       pidIntegral = 0.0f;
 
-      // Arah pencarian awal mengikuti sisi paling akhir yang menyentuh garis (-1 = Kiri, +1 = Kanan)
       int searchDir = (sensors.lastLineDir() >= 0) ? 1 : -1;
-      // Jika sudah menyapu 1.2 detik belum ketemu garis, balik arah sapu sisi sebaliknya agar tidak muter salah arah
-      if (lostElapsed >= LINE_SWEEP_FLIP_MS && lostElapsed < (LINE_SWEEP_FLIP_MS * 3UL)) {
+      // Sapu 1.4 detik ke sisi terakhir, lalu balik arah 2.8 detik ke sisi sebaliknya
+      if (lostElapsed >= LINE_SWEEP_FLIP_MS &&
+          lostElapsed < (LINE_SWEEP_FLIP_MS * 3UL)) {
         searchDir = -searchDir;
       }
 
-      int spin = constrain((int)(baseSpeed * 1.05f), 125, LINE_SEARCH_SPEED);
+      int spin = constrain(LINE_SEARCH_SPEED, 95, 125);
       if (searchDir > 0) {
-        // Putar KANAN cepat di tempat (kiri maju, kanan mundur)
         motors.drive(spin, -spin);
         robotState = "CARI GARIS (KANAN)";
       } else {
-        // Putar KIRI cepat di tempat (kiri mundur, kanan maju)
         motors.drive(-spin, spin);
         robotState = "CARI GARIS (KIRI)";
       }
@@ -576,7 +632,6 @@ void runAutoControl(float dt) {
     }
   } else {
     if (wasLineLost) {
-      // Baru menemukan garis lagi -> reset integral & samakan pidLastError agar tidak terjadi sentakan (derivative kick)
       pidIntegral = 0.0f;
       pidLastError = sensors.lineError();
       wasLineLost = false;
@@ -584,7 +639,7 @@ void runAutoControl(float dt) {
     lineLostSince = 0;
   }
 
-  // 3. PID Diskrit sesuai referensi kode Line-Following-Robot (error - prevError TANPA dibagi dt!)
+  // 3. PID Diskrit stabil (tanpa loncatan boost +25 agar kecepatan konsisten saat tuning)
   float error = sensors.lineError();
   pidIntegral = constrain(pidIntegral + error, -100.0f, 100.0f);
   float derivative = error - pidLastError;
@@ -593,19 +648,16 @@ void runAutoControl(float dt) {
   float correction = (kp * error) + (ki * pidIntegral) + (kd * derivative);
   correction = constrain(correction, -220.0f, 220.0f);
 
-  // Tambahan kecepatan lurus otomatis saat hanya sensor tengah (S3) yang kena garis (seperti FAST_SPEED referensi)
-  bool pureCenter = sensors.lineAt(2) && !sensors.lineAt(0) && !sensors.lineAt(1) && !sensors.lineAt(3) && !sensors.lineAt(4);
-  int activeSpeed = pureCenter ? min(baseSpeed + 25, 220) : baseSpeed;
-
-  int leftSpeed = constrain(activeSpeed + (int)correction, -255, 255);
-  int rightSpeed = constrain(activeSpeed - (int)correction, -255, 255);
+  int leftSpeed = constrain(baseSpeed + (int)correction, -255, 255);
+  int rightSpeed = constrain(baseSpeed - (int)correction, -255, 255);
 
   motors.drive(leftSpeed, rightSpeed);
   robotState = "MENGIKUTI GARIS";
 }
 
 void runManualControl() {
-  if (manualCmd != "STOP" && (millis() - lastManualCmdAt > MANUAL_WATCHDOG_MS)) {
+  if (manualCmd != "STOP" &&
+      (millis() - lastManualCmdAt > MANUAL_WATCHDOG_MS)) {
     manualCmd = "STOP";
   }
 
@@ -630,18 +682,24 @@ void runManualControl() {
   }
 }
 
-void handleWsMessage(const String& body) {
+void handleWsMessage(const String &body) {
   String type = extractJsonString(body, "type");
   type.toUpperCase();
 
   if (type == "PING") {
     float tVal = 0;
     extractJsonFloat(body, "t", tVal);
-    wsServer.sendText("{\"type\":\"PONG\",\"t\":" + String((unsigned long)tVal) + "}");
+    wsServer.sendText(
+        "{\"type\":\"PONG\",\"t\":" + String((unsigned long)tVal) + "}");
     return;
   }
 
   if (type == "DRIVE") {
+    // Jangan potong mode AUTO dengan perintah DRIVE/STOP otomatis
+    if (currentMode == MODE_AUTO) {
+      wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
+      return;
+    }
     String cmd = extractJsonString(body, "cmd");
     cmd.toUpperCase();
     float spdF = (float)manualSpeed;
@@ -653,7 +711,8 @@ void handleWsMessage(const String& body) {
       extinguishing = false;
       manualCmd = cmd;
       lastManualCmdAt = millis();
-      if (cmd == "STOP") motors.brake();
+      if (cmd == "STOP")
+        motors.brake();
     }
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
     return;
@@ -662,24 +721,12 @@ void handleWsMessage(const String& body) {
   if (type == "MODE") {
     String m = extractJsonString(body, "mode");
     m.toUpperCase();
-    pidIntegral = 0.0f;
-    pidLastError = 0.0f;
-    lineLostSince = 0;
-    sharpLockDir = 0;
-    extinguishing = false;
     if (m == "AUTO") {
-      currentMode = MODE_AUTO;
-      robotState = "MENGIKUTI GARIS";
+      startAutoMode();
     } else if (m == "MANUAL") {
-      currentMode = MODE_MANUAL;
-      manualCmd = "STOP";
-      motors.stop();
-      robotState = "KONTROL MANUAL";
+      startManualMode();
     } else {
-      currentMode = MODE_IDLE;
-      motors.stop();
-      sensors.setFan(false, 0);
-      robotState = "SIAGA";
+      startIdleMode("SIAGA", false);
     }
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
     return;
@@ -699,10 +746,14 @@ void handleWsMessage(const String& body) {
 
   if (type == "PID") {
     float v = 0;
-    if (extractJsonFloat(body, "kp", v)) kp = constrain(v, 0.0f, 200.0f);
-    if (extractJsonFloat(body, "ki", v)) ki = constrain(v, 0.0f, 50.0f);
-    if (extractJsonFloat(body, "kd", v)) kd = constrain(v, 0.0f, 200.0f);
-    if (extractJsonFloat(body, "baseSpeed", v)) baseSpeed = constrain((int)v, 40, 255);
+    if (extractJsonFloat(body, "kp", v))
+      kp = constrain(v, 0.0f, 200.0f);
+    if (extractJsonFloat(body, "ki", v))
+      ki = constrain(v, 0.0f, 50.0f);
+    if (extractJsonFloat(body, "kd", v))
+      kd = constrain(v, 0.0f, 200.0f);
+    if (extractJsonFloat(body, "baseSpeed", v))
+      baseSpeed = constrain((int)v, 40, 255);
     pidIntegral = 0.0f;
     savePidToFlash();
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
@@ -715,7 +766,8 @@ void handleWsMessage(const String& body) {
     float sensF = (float)sensors.sensitivityPct();
     float thrF = -1.0f;
     uint8_t mask[LINE_SENSOR_COUNT];
-    for (int i = 0; i < LINE_SENSOR_COUNT; i++) mask[i] = sensors.lineMaskAt(i);
+    for (int i = 0; i < LINE_SENSOR_COUNT; i++)
+      mask[i] = sensors.lineMaskAt(i);
     extractJsonBool(body, "enabled", enabled);
     extractJsonBool(body, "activeLow", activeLow);
     extractJsonFloat(body, "sensitivity", sensF);
@@ -730,15 +782,19 @@ void handleWsMessage(const String& body) {
         int pos = 0;
         for (int i = 0; i < LINE_SENSOR_COUNT; i++) {
           int comma = arrStr.indexOf(',', pos);
-          String tok = (comma >= 0) ? arrStr.substring(pos, comma) : arrStr.substring(pos);
+          String tok = (comma >= 0) ? arrStr.substring(pos, comma)
+                                    : arrStr.substring(pos);
           tok.trim();
-          if (tok.length() > 0) mask[i] = (tok.toInt() != 0) ? 1 : 0;
-          if (comma < 0) break;
+          if (tok.length() > 0)
+            mask[i] = (tok.toInt() != 0) ? 1 : 0;
+          if (comma < 0)
+            break;
           pos = comma + 1;
         }
       }
     }
-    sensors.setLineConfig(enabled, activeLow, mask, (int)sensF, hasThr ? (int)thrF : -1);
+    sensors.setLineConfig(enabled, activeLow, mask, (int)sensF,
+                          hasThr ? (int)thrF : -1);
     saveLineConfigToFlash();
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
     return;
@@ -757,18 +813,15 @@ void handleWsMessage(const String& body) {
   }
 
   if (type == "ESTOP") {
-    currentMode = MODE_IDLE;
-    extinguishing = false;
-    manualCmd = "STOP";
-    motors.brake();
-    sensors.setFan(false, 0);
-    robotState = "DARURAT BERHENTI";
+    startIdleMode("DARURAT BERHENTI", true);
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
   }
 }
 
 void handleWifiSta() {
   sendCorsHeaders();
+  // Rem motor & masuk IDLE sebelum proses blokir konek Wi-Fi (maks 7 detik)
+  startIdleMode("SIAGA", true);
   String body = server.arg("plain");
   String ssid = extractJsonString(body, "ssid");
   String pass = extractJsonString(body, "pass");
@@ -782,7 +835,8 @@ void handleWifiSta() {
   if (ssid.length() == 0) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_AP);
-    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
+                      IPAddress(255, 255, 255, 0));
     WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
     esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
     WiFi.setTxPower(WIFI_POWER_15dBm);
@@ -806,7 +860,8 @@ void handleWifiSta() {
     // Matikan scan STA jika gagal agar SoftAP 192.168.4.1 tidak patah-patah
     WiFi.disconnect(true);
     WiFi.mode(WIFI_AP);
-    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+    WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
+                      IPAddress(255, 255, 255, 0));
     WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
   }
   WiFi.setTxPower(WIFI_POWER_15dBm);
@@ -817,10 +872,11 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
-  loadPidFromFlash();
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
   motors.begin();
   sensors.begin();
+  // PENTING: panggil loadPidFromFlash() SETELAH sensors.begin() agar batas kalibrasi dari Flash tidak tertimpa 400..3600!
+  loadPidFromFlash();
 
   prefs.begin("lf-pid", true);
   String savedStaSsid = prefs.getString("staSsid", "");
@@ -832,11 +888,14 @@ void setup() {
   WiFi.setSleep(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
 
-  // Konfigurasi eksplisit IP 192.168.4.1 mencegah delay DHCP/ARP pada Windows & Android
-  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+  // Konfigurasi eksplisit IP 192.168.4.1 mencegah delay DHCP/ARP pada Windows &
+  // Android
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
+                    IPAddress(255, 255, 255, 0));
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
   esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
-  // 15 dBm: 4x lebih kuat untuk antena keramik mungil SuperMini, tetap aman di bawah puncak 19.5 dBm
+  // 15 dBm: 4x lebih kuat untuk antena keramik mungil SuperMini, tetap aman di
+  // bawah puncak 19.5 dBm
   WiFi.setTxPower(WIFI_POWER_15dBm);
 
   if (savedStaSsid.length() > 0) {
@@ -852,10 +911,12 @@ void setup() {
       Serial.print("IP Router (STA): http://");
       Serial.println(WiFi.localIP());
     } else {
-      Serial.println("Router tidak terjangkau, kembali ke murni AP agar sinyal stabil.");
+      Serial.println(
+          "Router tidak terjangkau, kembali ke murni AP agar sinyal stabil.");
       WiFi.disconnect(true);
       WiFi.mode(WIFI_AP);
-      WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+      WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
+                        IPAddress(255, 255, 255, 0));
       WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS, WIFI_AP_CHANNEL, 0, 4);
       WiFi.setTxPower(WIFI_POWER_15dBm);
     }
@@ -863,9 +924,12 @@ void setup() {
   MDNS.begin("mobil-elmo");
   Serial.println();
   Serial.println("=== ESP32-S3 Line Follower + Pemadam Api ===");
-  Serial.print("Wi-Fi AP  : "); Serial.println(WIFI_AP_SSID);
-  Serial.print("Password  : "); Serial.println(WIFI_AP_PASS);
-  Serial.print("Dashboard : http://"); Serial.println(WiFi.softAPIP());
+  Serial.print("Wi-Fi AP  : ");
+  Serial.println(WIFI_AP_SSID);
+  Serial.print("Password  : ");
+  Serial.println(WIFI_AP_PASS);
+  Serial.print("Dashboard : http://");
+  Serial.println(WiFi.softAPIP());
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
@@ -890,52 +954,67 @@ void setup() {
 
   // Halaman OTA ringan bawaan ESP32 (http://192.168.4.1/update)
   server.on("/update", HTTP_GET, []() {
-    server.send(200, "text/html; charset=utf-8",
-      "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-      "<title>OTA Mobil Elmo</title><style>body{font-family:system-ui;background:#0b0c0e;color:#f4f6f8;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}"
-      "form{background:#16181c;border:1px solid #262a31;border-radius:18px;padding:24px;width:320px}h1{font-size:18px;margin:0 0 12px}input[type=file]{width:100%;margin:12px 0;color:#8b929e}"
-      "button{width:100%;padding:10px;border:0;border-radius:10px;background:#c8f135;color:#0b0c0e;font-weight:700;cursor:pointer}</style></head>"
-      "<body><form method='POST' action='/api/ota' enctype='multipart/form-data'><h1>Update Firmware Mobil Elmo</h1>"
-      "<input type='file' name='firmware' accept='.bin' required><button type='submit'>Upload Firmware (.bin)</button></form></body></html>");
+    server.send(
+        200, "text/html; charset=utf-8",
+        "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta "
+        "name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>OTA Mobil "
+        "Elmo</"
+        "title><style>body{font-family:system-ui;background:#0b0c0e;color:#"
+        "f4f6f8;display:flex;min-height:100vh;align-items:center;justify-"
+        "content:center;margin:0}"
+        "form{background:#16181c;border:1px solid "
+        "#262a31;border-radius:18px;padding:24px;width:320px}h1{font-size:18px;"
+        "margin:0 0 12px}input[type=file]{width:100%;margin:12px "
+        "0;color:#8b929e}"
+        "button{width:100%;padding:10px;border:0;border-radius:10px;background:"
+        "#c8f135;color:#0b0c0e;font-weight:700;cursor:pointer}</style></head>"
+        "<body><form method='POST' action='/api/ota' "
+        "enctype='multipart/form-data'><h1>Update Firmware Mobil Elmo</h1>"
+        "<input type='file' name='firmware' accept='.bin' required><button "
+        "type='submit'>Upload Firmware (.bin)</button></form></body></html>");
   });
 
   // Endpoint Web OTA (POST /api/ota) untuk Next.js /ota maupun /update
-  server.on("/api/ota", HTTP_POST,
-    []() {
-      sendCorsHeaders();
-      bool ok = !Update.hasError();
-      server.send(ok ? 200 : 500, "application/json",
-        ok ? "{\"ok\":true,\"message\":\"Firmware berhasil di-upload. Restarting...\"}"
-           : "{\"ok\":false,\"message\":\"Gagal menulis firmware OTA.\"}");
-      if (ok) {
-        delay(500);
-        ESP.restart();
-      }
-    },
-    []() {
-      HTTPUpload& upload = server.upload();
-      if (upload.status == UPLOAD_FILE_START) {
-        currentMode = MODE_IDLE;
-        motors.brake();
-        sensors.setFan(false, 0);
-        robotState = "UPDATE OTA";
-        Serial.printf("Web OTA Start: %s\n", upload.filename.c_str());
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
-          Update.printError(Serial);
+  server.on(
+      "/api/ota", HTTP_POST,
+      []() {
+        sendCorsHeaders();
+        bool ok = !Update.hasError();
+        server.send(
+            ok ? 200 : 500, "application/json",
+            ok ? "{\"ok\":true,\"message\":\"Firmware berhasil di-upload. "
+                 "Restarting...\"}"
+               : "{\"ok\":false,\"message\":\"Gagal menulis firmware OTA.\"}");
+        if (ok) {
+          delay(500);
+          ESP.restart();
         }
-      } else if (upload.status == UPLOAD_FILE_WRITE) {
-        if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-          Update.printError(Serial);
+      },
+      []() {
+        HTTPUpload &upload = server.upload();
+        if (upload.status == UPLOAD_FILE_START) {
+          currentMode = MODE_IDLE;
+          motors.brake();
+          sensors.setFan(false, 0);
+          robotState = "UPDATE OTA";
+          Serial.printf("Web OTA Start: %s\n", upload.filename.c_str());
+          if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+            Update.printError(Serial);
+          }
+        } else if (upload.status == UPLOAD_FILE_WRITE) {
+          if (Update.write(upload.buf, upload.currentSize) !=
+              upload.currentSize) {
+            Update.printError(Serial);
+          }
+        } else if (upload.status == UPLOAD_FILE_END) {
+          if (Update.end(true)) {
+            Serial.printf("Web OTA Sukses: %u bytes\n", upload.totalSize);
+          } else {
+            Update.printError(Serial);
+          }
         }
-      } else if (upload.status == UPLOAD_FILE_END) {
-        if (Update.end(true)) {
-          Serial.printf("Web OTA Sukses: %u bytes\n", upload.totalSize);
-        } else {
-          Update.printError(Serial);
-        }
-      }
-    }
-  );
+      });
 
   server.begin();
   wsServer.onMessage(handleWsMessage);
@@ -952,9 +1031,8 @@ void setup() {
     robotState = "UPDATE OTA";
     Serial.println("Memulai update firmware via Wi-Fi (OTA)...");
   });
-  ArduinoOTA.onEnd([]() {
-    Serial.println("\nOTA selesai! Restart ESP32-S3...");
-  });
+  ArduinoOTA.onEnd(
+      []() { Serial.println("\nOTA selesai! Restart ESP32-S3..."); });
   ArduinoOTA.begin();
 
   lastControlTick = millis();
@@ -966,13 +1044,7 @@ void pollBootButton() {
   // Jalankan hitungan mundur 1 detik setelah klik tombol BOOT -> masuk AUTO
   if (bootAutoStartAt > 0 && (long)(now - bootAutoStartAt) >= 0) {
     bootAutoStartAt = 0;
-    pidIntegral = 0.0f;
-    pidLastError = 0.0f;
-    lineLostSince = 0;
-    sharpLockDir = 0;
-    extinguishing = false;
-    currentMode = MODE_AUTO;
-    robotState = "MENGIKUTI GARIS";
+    startAutoMode();
     Serial.println("[BOOT] Mode AUTO aktif!");
   }
 
@@ -1022,16 +1094,19 @@ void loop() {
   pollBootButton();
 
   unsigned long now = millis();
-  if (wsServer.hasClient() && (now - lastWsPushAt >= 120)) {
+  unsigned long wsInterval = (currentMode == MODE_AUTO) ? 250 : 120;
+  if (wsServer.hasClient() && (now - lastWsPushAt >= wsInterval)) {
     lastWsPushAt = now;
     wsServer.sendText(buildStatusJson("ESP32-S3 WS"));
   }
-  if (now - lastControlTick >= 5) { // Loop kontrol 200 Hz (5 ms sesuai referensi Line-Following-Robot)
+  if (now - lastControlTick >=
+      5) { // Loop kontrol 200 Hz (5 ms sesuai referensi Line-Following-Robot)
     float dt = (now - lastControlTick) / 1000.0f;
     lastControlTick = now;
 
     if (sensors.update()) {
-      // Kalibrasi 4 detik baru saja selesai -> simpan min/max tiap sensor ke Flash NVS
+      // Kalibrasi 4 detik baru saja selesai -> simpan min/max tiap sensor ke
+      // Flash NVS
       saveLineConfigToFlash();
       robotState = "KALIBRASI SELESAI";
     }
@@ -1047,13 +1122,14 @@ void loop() {
     }
   }
 
-  // Kirim telemetri JSON ke dashboard via USB setiap 150 ms
-  if (now - lastSerialTelemetryAt >= 150) {
+  // Matikan telemetri USB Serial saat MODE_AUTO agar tidak pernah memblokir loop PID 200 Hz
+  if (currentMode != MODE_AUTO && (now - lastSerialTelemetryAt >= 150)) {
     lastSerialTelemetryAt = now;
     if (Serial) {
       Serial.println(buildStatusJson("ESP32-S3 (USB)"));
     }
   }
 
-  delay(1); // Istirahat ringan 1ms agar CPU lebih adem tanpa mengganggu loop PID 10ms
+  delay(1); // Istirahat ringan 1ms agar CPU lebih adem tanpa mengganggu loop
+            // PID 10ms
 }

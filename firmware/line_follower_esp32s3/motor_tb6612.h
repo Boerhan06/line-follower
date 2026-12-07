@@ -90,13 +90,15 @@ private:
 
   void setChannel(uint8_t in1, uint8_t in2, uint8_t pwmPin, uint8_t ch, int speed) {
     if (speed > 0) {
+      int pwm = map(speed, 1, 255, MOTOR_MIN_PWM, 255);
       digitalWrite(in1, HIGH);
       digitalWrite(in2, LOW);
-      PWM_WRITE(pwmPin, ch, speed);
+      PWM_WRITE(pwmPin, ch, pwm);
     } else if (speed < 0) {
+      int pwm = map(-speed, 1, 255, MOTOR_MIN_PWM, 255);
       digitalWrite(in1, LOW);
       digitalWrite(in2, HIGH);
-      PWM_WRITE(pwmPin, ch, -speed);
+      PWM_WRITE(pwmPin, ch, pwm);
     } else {
       digitalWrite(in1, LOW);
       digitalWrite(in2, LOW);
