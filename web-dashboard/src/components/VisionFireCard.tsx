@@ -340,14 +340,20 @@ export function VisionFireCard({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-12 lg:gap-4">
         {/* Live Camera Feed + Bounding Box Overlay */}
-        <div className="lg:col-span-5">
-          <div className="relative overflow-hidden rounded-xl border border-[#262a31] bg-[#0d0f12] aspect-[4/3]">
+        <div className="lg:col-span-6">
+          <div className="relative h-full min-h-[220px] overflow-hidden rounded-xl border border-[#262a31] bg-[#0d0f12] aspect-video">
             <video ref={videoRef} playsInline muted className="hidden" />
             <canvas ref={canvasRef} className={`h-full w-full object-cover ${cameraOn ? "block" : "hidden"}`} />
             {!cameraOn && (
-              <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
+              <div className="flex h-full flex-col items-center justify-center gap-2.5 p-4 text-center">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#262a31] bg-[#16181c] text-[#8b929e]">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </div>
                 <span className="text-xs font-semibold text-[#8b929e]">Kamera Finish belum aktif</span>
                 <button
                   type="button"
@@ -360,46 +366,43 @@ export function VisionFireCard({
             )}
 
             {cameraOn && (
-              <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex items-center justify-between rounded-lg bg-[#0b0c0e]/80 px-2.5 py-1 font-mono text-[10px] text-[#d4d8e0]">
-                <span>Piksel Api: {firePixelCount}</span>
-                <span>
-                  Mobil: {robotMode} · {fanOn ? "KIPAS ON" : robotFlameDetected ? "FLAME HIT" : robotState}
-                </span>
+              <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg bg-[#0b0c0e]/85 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#f4f6f8] backdrop-blur-sm">
+                <span className={`h-2 w-2 rounded-full ${camFireNow ? "animate-pulse bg-[#ef4444]" : "bg-[#c8f135]"}`} />
+                <span>{camFireNow ? `API TERDETEKSI (${firePixelCount} px)` : "LIVE · AMAN"}</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Controls & Mission Parameters */}
-        <div className="flex flex-col justify-between gap-3 lg:col-span-7">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="flex items-center gap-2">
-              {!cameraOn ? (
-                <button
-                  type="button"
-                  onClick={() => startCamera()}
-                  className="min-h-[40px] flex-1 rounded-xl bg-[#c8f135] px-3 text-xs font-bold text-[#0b0c0e] hover:bg-[#d8fa5c]"
-                >
-                  Aktifkan Kamera
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={stopCamera}
-                  className="min-h-[40px] flex-1 rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 text-xs font-bold text-[#fecaca] hover:bg-[#ef4444] hover:text-white"
-                >
-                  Matikan Kamera
-                </button>
-              )}
-
+        {/* Controls & Mission Telemetry Panel */}
+        <div className="flex flex-col gap-2.5 lg:col-span-6">
+          {/* Row 1: Camera Actions + Device Selector */}
+          <div className="flex flex-wrap items-center gap-2">
+            {!cameraOn ? (
               <button
                 type="button"
-                onClick={resetMission}
-                className="min-h-[40px] rounded-xl border border-[#2c313a] bg-[#1e2127] px-3 text-xs font-bold text-[#e5e7eb] hover:border-[#c8f135]"
+                onClick={() => startCamera()}
+                className="min-h-[38px] rounded-xl bg-[#c8f135] px-4 text-xs font-bold text-[#0b0c0e] hover:bg-[#d8fa5c]"
               >
-                Reset Misi
+                Aktifkan Kamera
               </button>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="min-h-[38px] rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3.5 text-xs font-bold text-[#fecaca] hover:bg-[#ef4444] hover:text-white"
+              >
+                Matikan Kamera
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={resetMission}
+              className="min-h-[38px] rounded-xl border border-[#2c313a] bg-[#1e2127] px-3 text-xs font-bold text-[#e5e7eb] hover:border-[#c8f135]"
+            >
+              Reset Misi
+            </button>
 
             {devices.length > 0 && (
               <select
@@ -410,7 +413,7 @@ export function VisionFireCard({
                   setSelectedDeviceId(next);
                   if (cameraOn) startCamera(next);
                 }}
-                className="min-h-[40px] rounded-xl border border-[#2c313a] bg-[#111317] px-3 text-xs text-[#f4f6f8] outline-none focus:border-[#c8f135]"
+                className="min-h-[38px] min-w-[140px] flex-1 rounded-xl border border-[#2c313a] bg-[#111317] px-2.5 text-xs text-[#f4f6f8] outline-none focus:border-[#c8f135]"
               >
                 {devices.map((d, i) => (
                   <option key={d.deviceId || i} value={d.deviceId}>
@@ -421,30 +424,54 @@ export function VisionFireCard({
             )}
           </div>
 
+          {/* Row 2: Live 3-Column Mission Stats */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-2.5 py-2">
+              <div className="text-[10px] text-[#8b929e]">Piksel Api</div>
+              <div className={`font-mono text-sm font-bold tabular-nums ${camFireNow ? "text-[#ef4444]" : "text-[#f4f6f8]"}`}>
+                {firePixelCount} <span className="text-[10px] font-normal text-[#6c7380]">px</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-2.5 py-2">
+              <div className="text-[10px] text-[#8b929e]">Status Mobil</div>
+              <div className="truncate font-mono text-xs font-bold text-[#c8f135]" title={robotState}>
+                {robotMode} · {robotState}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-2.5 py-2">
+              <div className="text-[10px] text-[#8b929e]">Sensor &amp; Kipas</div>
+              <div className={`font-mono text-xs font-bold ${fanOn ? "text-[#c8f135]" : robotFlameDetected ? "text-[#ef4444]" : "text-[#d4d8e0]"}`}>
+                {fanOn ? "KIPAS ON" : robotFlameDetected ? "FLAME HIT" : "SIAGA"}
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3: Toggles */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2.5 text-xs text-[#d4d8e0]">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2 text-xs text-[#d4d8e0]">
               <input
                 type="checkbox"
                 checked={autoStartEnabled}
                 onChange={(e) => setAutoStartEnabled(e.target.checked)}
                 className="h-4 w-4 accent-[#c8f135]"
               />
-              <span>Auto-Start mobil (AUTO) saat api terdeteksi</span>
+              <span>Auto-Start mobil (AUTO)</span>
             </label>
 
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2.5 text-xs text-[#d4d8e0]">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2 text-xs text-[#d4d8e0]">
               <input
                 type="checkbox"
                 checked={useRoi}
                 onChange={(e) => setUseRoi(e.target.checked)}
                 className="h-4 w-4 accent-[#c8f135]"
               />
-              <span>Fokus kotak ROI tengah (abaikan lampu pinggir)</span>
+              <span>Fokus kotak ROI tengah</span>
             </label>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2.5">
+          {/* Row 4: Sensitivity & Confirmation Sliders */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2">
               <div className="mb-1 flex items-center justify-between text-xs">
                 <label htmlFor="cvSens" className="text-[#d4d8e0]">
                   Sensitivitas Api
@@ -463,7 +490,7 @@ export function VisionFireCard({
               />
             </div>
 
-            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2.5">
+            <div className="rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2">
               <div className="mb-1 flex items-center justify-between text-xs">
                 <label htmlFor="cvHold" className="text-[#d4d8e0]">
                   Konfirmasi Stabil
@@ -483,8 +510,8 @@ export function VisionFireCard({
             </div>
           </div>
 
-          {/* Progress Bar saat api terdeteksi menuju Auto-Start */}
-          <div className="rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2">
+          {/* Row 5: Progress Trigger */}
+          <div className="mt-auto rounded-xl border border-[#262a31] bg-[#111317] px-3 py-2">
             <div className="mb-1 flex items-center justify-between text-[11px] text-[#8b929e]">
               <span>Progres Trigger Auto-Start</span>
               <span className="font-mono text-[#c8f135]">{holdProgress}%</span>

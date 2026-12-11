@@ -35,6 +35,10 @@ Preferences linePrefs;
 const uint8_t IN1=16, IN2=17, IN3=21, IN4=22;
 const uint8_t ENA=18, ENB=19;
 const bool BALIK_KIRI=false, BALIK_KANAN=true;
+// Mode darurat jika jalur mundur motor kanan TB6612FNG rusak:
+// Putar kanan otomatis jadi single-wheel pivot (kiri maju +boost, kanan diam).
+// Ubah ke false jika suatu saat modul TB6612FNG sudah diganti baru.
+const bool KANAN_TANPA_MUNDUR=true;
 const uint8_t FLAME_PIN=27, FAN_MOSFET_PIN=25;
 const int FLAME_ACTIVE_LEVEL=LOW;
 // Kipas dikendalikan MOSFET, HIGH menyalakan kipas (bukan L9110).
@@ -209,7 +213,7 @@ void resetAutoController(); // forward declaration for FIRE FSM
 // tetapi kipas hanya menyala jika tombol FAN ON ditekan.
 enum FireState {
   FIRE_IDLE, FIRE_BRAKE, FIRE_AIM_L, FIRE_AIM_R, FIRE_AIM_CENTER,
-  FIRE_FAN, FIRE_DONE, FIRE_FAIL
+  FIRE_FAN, FIRE_UTURN, FIRE_DONE, FIRE_FAIL
 };
 // Prototype manual: Arduino sketch preprocessor tidak mendeklarasikan
 // setFireState(FireState) sebelum enum FireState tersedia.
@@ -233,8 +237,15 @@ const unsigned long FIRE_WIGGLE_AFTER_MS=2500;
 const unsigned long FIRE_WIGGLE_HALF_MS=160;
 const int FIRE_WIGGLE_PWM=38;
 const unsigned long FIRE_GONE_MS=1300;
+const unsigned long FIRE_UTURN_MIN_MS=340;
+const unsigned long FIRE_UTURN_MAX_MS=1800;
+const int FIRE_UTURN_PWM=55;
+const unsigned long HOME_BOX_CONFIRM_MS=80;
 unsigned long fireConeStartMs=0, fireConeDurMs=0, fireCenterDurMs=0;
 bool fireConeSeen=false;
+bool returningHome=false, homeBoxReached=false;
+uint8_t uturnReacquireCount=0;
+unsigned long homeBoxSince=0;
 int flameRaw[3]={1,1,1};
 bool flameHit[3]={false,false,false};
 uint32_t flameEdges[3]={0,0,0};
@@ -672,6 +683,13 @@ void setOneMotor(uint8_t pin1,uint8_t pin2,bool kiri,int value,int8_t& lastDirec
 }
 
 void driveRobot(int leftCommand,int rightCommand) {
+  if(KANAN_TANPA_MUNDUR && rightCommand<0){
+    if(leftCommand>0){
+      // Single-wheel pivot kanan: roda kanan diam, roda kiri diberi boost agar lancar berputar
+      leftCommand=constrain(leftCommand+16,45,100);
+    }
+    rightCommand=0;
+  }
   // Trim disisipkan sesudah perhitungan arah/PD/joystick; speed tetap linear.
   int left=constrain((int)lroundf(leftCommand*trimKiri/100.0f),-100,100);
   int right=constrain((int)lroundf(rightCommand*trimKanan/100.0f),-100,100);
@@ -696,6 +714,8 @@ void resetFire(){
   fireAimDir=0;
   flameGoneSince=0;
   fireConeStartMs=0;fireConeDurMs=0;fireCenterDurMs=0;fireConeSeen=false;
+  returningHome=false;homeBoxReached=false;
+  uturnReacquireCount=0;homeBoxSince=0;
   manualFanOverride=false;
   manualFlameFanActive=false;
   manualFlameNeedsClear=false;
@@ -715,7 +735,8 @@ const char* fireStatusText(){
   case FIRE_AIM_R:return "BIDIK API - UKUR SUDUT KANAN";
   case FIRE_AIM_CENTER:return "BIDIK API - ARAH TENGAH";
   case FIRE_FAN:return "KIPAS MENYALA - PADAMKAN API";
-  case FIRE_DONE:return "API PADAM - SELESAI";
+  case FIRE_UTURN:return "PUTAR BALIK 180 KE TITIK AWAL";
+  case FIRE_DONE:return homeBoxReached?"SAMPAI TITIK AWAL (KOTAK HITAM) - SELESAI":"API PADAM - SELESAI";
   case FIRE_FAIL:return "PEMADAMAN DIBATALKAN - STOP";
   default:return "MEMPROSES API";
  }
@@ -742,7 +763,8 @@ bool fireAutomationStep(){
  const unsigned long now=millis();
  const bool allowTrigger=autoFireEnabled||(robotMode==MODE_FIRE_TEST);
  if(fireState==FIRE_IDLE){
-  if(!allowTrigger||flameAnySince==0||now-flameAnySince<FIRE_TRIGGER_MS)return false;
+  if(homeBoxReached){stopMotor();return true;}
+  if(returningHome || !allowTrigger||flameAnySince==0||now-flameAnySince<FIRE_TRIGGER_MS)return false;
   stopMotor();setFan(false);resetAutoController();setFireState(FIRE_BRAKE);return true;
  }
  if(fireState==FIRE_DONE){
@@ -764,6 +786,8 @@ bool fireAutomationStep(){
   if(now-fireStateAt>=FIRE_BRAKE_MS&&flameHit[1]){
     if(robotMode==MODE_AUTO){
       fireConeStartMs=0;fireConeDurMs=0;fireCenterDurMs=0;fireConeSeen=false;
+  returningHome=false;homeBoxReached=false;
+  uturnReacquireCount=0;homeBoxSince=0;
       setFireState(FIRE_AIM_L);
     }else{
       setFan(true);fireFanStart=now;setFireState(FIRE_FAN);
@@ -795,7 +819,8 @@ bool fireAutomationStep(){
   if(rightEdgeExited || (now-fireStateAt)>=FIRE_AIM_RIGHT_MAX_MS){
     stopMotor();
     if(fireConeSeen && fireConeDurMs>=30UL){
-      fireCenterDurMs=constrain(fireConeDurMs/2UL,35UL,340UL);
+      unsigned long halfCone=KANAN_TANPA_MUNDUR ? ((fireConeDurMs*35UL)/100UL) : (fireConeDurMs/2UL);
+      fireCenterDurMs=constrain(halfCone,35UL,340UL);
       setFireState(FIRE_AIM_CENTER);
     }else{
       // Jika sudah menghadap api di ujung sapuan, langsung tiup
@@ -826,7 +851,38 @@ bool fireAutomationStep(){
   }
   if(blowMs>=fireFanMaxMs ||
      (flameGoneSince!=0&&now-flameGoneSince>=FIRE_GONE_MS)){
-    stopMotor();setFan(false);setFireState(FIRE_DONE);
+    stopMotor();setFan(false);
+    if(robotMode==MODE_AUTO){
+      uturnReacquireCount=0;
+      setFireState(FIRE_UTURN);
+    }else{
+      setFireState(FIRE_DONE);
+    }
+  }
+  return true;
+ }
+ if(fireState==FIRE_UTURN){
+  unsigned long uMs=now-fireStateAt;
+  driveRobot(-FIRE_UTURN_PWM,FIRE_UTURN_PWM);
+  if(uMs>=FIRE_UTURN_MIN_MS){
+    bool onLine=(irBlack[1]||irBlack[2]||irBlack[3]);
+    if(onLine){if(uturnReacquireCount<2)uturnReacquireCount++;}
+    else uturnReacquireCount=0;
+    if(uturnReacquireCount>=2){
+      stopMotor();
+      returningHome=true;homeBoxSince=0;
+      resetAutoController();
+      lastGoodLineAt=now;
+      setFireState(FIRE_IDLE);
+      return true;
+    }
+  }
+  if(uMs>=FIRE_UTURN_MAX_MS){
+    // Fallback jika garis belum tertangkap: tetap lanjut mode pulang agar recovery mencari garis
+    stopMotor();
+    returningHome=true;homeBoxSince=0;
+    resetAutoController();
+    setFireState(FIRE_IDLE);
   }
   return true;
  }
@@ -973,6 +1029,24 @@ void resetAutoController(){
 // garis masih terlihat; recovery pivot MATI secara default.
 void autoFollow(){
   const unsigned long now=millis();
+  if(homeBoxReached){stopMotor();effectiveAutoSpeed=0;aksiAuto="SAMPAI TITIK AWAL (KOTAK HITAM) - SELESAI";return;}
+  if(returningHome){
+    int blackCnt=0;
+    for(int i=0;i<5;i++)if(irBlack[i])blackCnt++;
+    bool fullBlackBox=(blackCnt>=4 && irBlack[0] && irBlack[4]);
+    if(fullBlackBox){
+      if(homeBoxSince==0)homeBoxSince=now;
+      if(now-homeBoxSince>=HOME_BOX_CONFIRM_MS){
+        stopMotor();setFan(false);
+        homeBoxReached=true;
+        effectiveAutoSpeed=0;
+        aksiAuto="SAMPAI TITIK AWAL (KOTAK HITAM) - SELESAI";
+        return;
+      }
+    }else{
+      homeBoxSince=0;
+    }
+  }
   if(cornerTimeoutLock){stopMotor();aksiAuto="RECOVERY TIMEOUT - STOP";return;}
 
   if(recoveryActive){
