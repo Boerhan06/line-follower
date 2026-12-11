@@ -79,6 +79,8 @@ export function useRobotTelemetry() {
   const [runSeconds, setRunSeconds] = useState<number>(0);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const trackPresetRef = useRef<TrackPreset>("OVAL");
+  const sourceRef = useRef<ConnectionSource>("SIMULATOR");
+  sourceRef.current = source;
   const trackPtsRef = useRef(getTrackPoints("OVAL"));
   const logSeqRef = useRef<number>(1);
   const lastErrLogRef = useRef<string>("");
@@ -343,6 +345,7 @@ export function useRobotTelemetry() {
           return null;
         }
         const isTimeout = errName === "AbortError" || errMsg.includes("ETIMEDOUT");
+        if (sourceRef.current !== "ESP32") return null;
         consecutiveErrRef.current += 1;
 
         // Toleransi 3x hiccup GET singkat (~2-3 detik) sebelum menampilkan status Terputus agar koneksi terasa mulus

@@ -2,15 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Chill night-drive chord progression (Am7 -> Fmaj7 -> Cmaj7 -> G6)
+// Bouncy Bikini Bottom island ukulele/steel-drum progression (C -> G7 -> C -> F)
 const CHORDS: number[][] = [
-  [220.0, 261.63, 329.63, 392.0],
-  [174.61, 220.0, 261.63, 329.63],
-  [130.81, 196.0, 246.94, 329.63],
-  [196.0, 246.94, 293.66, 329.63],
+  [261.63, 329.63, 392.0, 523.25], // C
+  [196.0, 246.94, 293.66, 349.23], // G7
+  [261.63, 329.63, 392.0, 523.25], // C
+  [174.61, 220.0, 261.63, 349.23], // F
 ];
 
-const BASS_NOTES = [110.0, 87.31, 65.41, 98.0];
+const BASS_NOTES = [130.81, 98.0, 130.81, 87.31];
+
+// Cheerful SpongeBob-style tropical ukulele/marimba melody per bar (8 eighth-notes)
+const MELODY_BARS: number[][] = [
+  [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 392.0],
+  [587.33, 698.46, 783.99, 587.33, 493.88, 587.33, 392.0, 493.88],
+  [523.25, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+  [698.46, 880.0, 783.99, 698.46, 659.25, 587.33, 523.25, 392.0],
+];
 
 export function useCockpitAudio() {
   const [playing, setPlaying] = useState(false);
@@ -21,10 +29,15 @@ export function useCockpitAudio() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepRef = useRef(0);
 
+  const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
+
   const setBgmVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
     bgmVolumeRef.current = clamped;
     setBgmVolumeState(clamped);
+    if (bgmAudioRef.current) {
+      bgmAudioRef.current.volume = clamped;
+    }
     if (bgmMasterRef.current && bgmCtxRef.current) {
       bgmMasterRef.current.gain.setTargetAtTime(
         Math.max(0.0001, clamped),
@@ -336,8 +349,12 @@ export function useCockpitAudio() {
     });
   }, [getSfxCtx]);
 
-  // --- Background Music (Boosted Night-Drive Synth) ---
+  // --- Background Music (SpongeBob Closing Theme Audio) ---
   const stopAudio = useCallback(() => {
+    if (bgmAudioRef.current) {
+      bgmAudioRef.current.pause();
+      bgmAudioRef.current.currentTime = 0;
+    }
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -361,103 +378,82 @@ export function useCockpitAudio() {
     const now = ctx.currentTime;
     const chord = CHORDS[barIdx % CHORDS.length];
     const bassFreq = BASS_NOTES[barIdx % BASS_NOTES.length];
-    const barDur = 2.4;
+    const melody = MELODY_BARS[barIdx % MELODY_BARS.length];
+    const barDur = 2.0; // Upbeat 120 BPM island tempo
 
-    const padFilter = ctx.createBiquadFilter();
-    padFilter.type = "lowpass";
-    padFilter.frequency.setValueAtTime(820, now);
-    padFilter.frequency.exponentialRampToValueAtTime(1250, now + barDur * 0.5);
-    padFilter.frequency.exponentialRampToValueAtTime(700, now + barDur);
-    padFilter.connect(master);
+    // Ukulele off-beat strums (beats 1, 2, 3, 4 with pluck envelope)
+    for (let beat = 0; beat < 4; beat++) {
+      const t = now + beat * (barDur / 4);
+      chord.forEach((freq, sIdx) => {
+        const strumT = t + sIdx * 0.012;
+        const uOsc = ctx.createOscillator();
+        const uGain = ctx.createGain();
+        uOsc.type = "triangle";
+        uOsc.frequency.setValueAtTime(freq, strumT);
 
-    const padGain = ctx.createGain();
-    padGain.gain.setValueAtTime(0.0001, now);
-    padGain.gain.linearRampToValueAtTime(0.22, now + 0.3);
-    padGain.gain.setValueAtTime(0.2, now + barDur - 0.35);
-    padGain.gain.exponentialRampToValueAtTime(0.0001, now + barDur);
-    padGain.connect(padFilter);
+        uGain.gain.setValueAtTime(0.0001, strumT);
+        uGain.gain.linearRampToValueAtTime(beat % 2 === 1 ? 0.14 : 0.09, strumT + 0.012);
+        uGain.gain.exponentialRampToValueAtTime(0.0001, strumT + 0.24);
 
-    chord.forEach((freq) => {
-      const osc = ctx.createOscillator();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now);
-      osc.connect(padGain);
-      osc.start(now);
-      osc.stop(now + barDur + 0.05);
-    });
+        uOsc.connect(uGain);
+        uGain.connect(master);
+        uOsc.start(strumT);
+        uOsc.stop(strumT + 0.26);
+      });
+    }
 
+    // Bouncy tuba/bassline on root & fifth
     for (let beat = 0; beat < 4; beat++) {
       const t = now + beat * (barDur / 4);
       const bOsc = ctx.createOscillator();
       const bGain = ctx.createGain();
-      const bFilter = ctx.createBiquadFilter();
-
       bOsc.type = "sine";
-      bOsc.frequency.setValueAtTime(bassFreq, t);
-
-      bFilter.type = "lowpass";
-      bFilter.frequency.setValueAtTime(300, t);
+      bOsc.frequency.setValueAtTime(beat % 2 === 0 ? bassFreq : bassFreq * 1.5, t);
 
       bGain.gain.setValueAtTime(0.0001, t);
-      bGain.gain.linearRampToValueAtTime(beat === 0 ? 0.42 : 0.28, t + 0.03);
-      bGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      bGain.gain.linearRampToValueAtTime(0.32, t + 0.02);
+      bGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
 
-      bOsc.connect(bFilter);
-      bFilter.connect(bGain);
+      bOsc.connect(bGain);
       bGain.connect(master);
-
       bOsc.start(t);
-      bOsc.stop(t + 0.45);
+      bOsc.stop(t + 0.3);
     }
 
-    const arpPattern = [0, 2, 1, 3, 2, 1, 3, 2];
-    arpPattern.forEach((noteIdx, i) => {
+    // Steel-drum / marimba SpongeBob-style tropical lead
+    melody.forEach((noteFreq, i) => {
       const t = now + i * (barDur / 8);
-      const aOsc = ctx.createOscillator();
-      const aGain = ctx.createGain();
-      aOsc.type = "sine";
-      aOsc.frequency.setValueAtTime(chord[noteIdx] * 2, t);
+      const mOsc = ctx.createOscillator();
+      const mGain = ctx.createGain();
+      mOsc.type = "sine";
+      mOsc.frequency.setValueAtTime(noteFreq, t);
 
-      aGain.gain.setValueAtTime(0.0001, t);
-      aGain.gain.linearRampToValueAtTime(0.11, t + 0.015);
-      aGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      mGain.gain.setValueAtTime(0.0001, t);
+      mGain.gain.linearRampToValueAtTime(0.18, t + 0.01);
+      mGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
 
-      aOsc.connect(aGain);
-      aGain.connect(master);
-      aOsc.start(t);
-      aOsc.stop(t + 0.26);
+      mOsc.connect(mGain);
+      mGain.connect(master);
+      mOsc.start(t);
+      mOsc.stop(t + 0.22);
     });
   }, []);
 
   const startAudio = useCallback(async () => {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-
-    const ctx = new AudioCtx();
-    if (ctx.state === "suspended") {
-      await ctx.resume();
+    if (typeof window === "undefined") return;
+    if (!bgmAudioRef.current) {
+      const audio = new Audio("/audio/spongebob-bgm.mp4");
+      audio.loop = true;
+      bgmAudioRef.current = audio;
     }
-
-    const master = ctx.createGain();
-    master.gain.setValueAtTime(Math.max(0.0001, bgmVolumeRef.current), ctx.currentTime);
-    master.connect(ctx.destination);
-
-    bgmCtxRef.current = ctx;
-    bgmMasterRef.current = master;
-    stepRef.current = 0;
-
-    scheduleBar(ctx, master, 0);
-    timerRef.current = setInterval(() => {
-      stepRef.current += 1;
-      if (bgmCtxRef.current && bgmMasterRef.current) {
-        scheduleBar(bgmCtxRef.current, bgmMasterRef.current, stepRef.current);
-      }
-    }, 2400);
-
-    setPlaying(true);
-  }, [scheduleBar]);
+    bgmAudioRef.current.volume = bgmVolumeRef.current;
+    try {
+      await bgmAudioRef.current.play();
+      setPlaying(true);
+    } catch (_) {
+      setPlaying(false);
+    }
+  }, []);
 
   const toggleAudio = useCallback(() => {
     playClick();

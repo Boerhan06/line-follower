@@ -502,7 +502,7 @@ export default function CockpitPage() {
 
       <main className="mx-auto max-w-[1440px] px-3 pt-3.5 pb-24 md:px-6 md:py-5">
         {/* Connection Error Banner */}
-        {errorMsg && (
+        {source === "ESP32" && errorMsg && (
           <div
             role="alert"
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ef4444]/60 bg-[#ef4444]/10 px-4 py-3 text-xs text-[#fecaca]"
