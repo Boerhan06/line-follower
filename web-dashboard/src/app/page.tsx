@@ -14,6 +14,7 @@ import { SpeedGaugeCluster } from "@/components/SpeedGaugeCluster";
 import { PidStabilityChart } from "@/components/PidStabilityChart";
 import { TelemetryChartsGrid } from "@/components/TelemetryChartsGrid";
 import { LogCard } from "@/components/LogCard";
+import { AnalogStick } from "@/components/AnalogStick";
 import type { DriveCommand, RobotMode } from "@/types/robot";
 
 export default function CockpitPage() {
@@ -36,6 +37,7 @@ export default function CockpitPage() {
     resetTrajectory,
     setMode,
     sendDrive,
+    sendAnalogDrive,
     setFan,
     savePid,
     updateLineConfig,
@@ -74,6 +76,7 @@ export default function CockpitPage() {
     setIpDraft(espIp);
   }, [espIp]);
   const [manualSpeed, setManualSpeed] = useState(145);
+  const [controlTab, setControlTab] = useState<"analog" | "buttons">("analog");
   const [activeCmd, setActiveCmd] = useState<DriveCommand | null>(null);
   const activeCmdRef = useRef<DriveCommand | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -557,6 +560,7 @@ export default function CockpitPage() {
               pid={telemetry.pid}
               baseSpeed={telemetry.baseSpeed}
               isSimulator={telemetry.isSimulator}
+              firmware={telemetry.firmware}
               onSave={async (pid, speed) => {
                 const ok = await savePid(pid, speed);
                 if (ok) playSave();
@@ -659,60 +663,97 @@ export default function CockpitPage() {
 
               <Robot3DStage telemetry={telemetry} />
 
-              <div className="mt-2 flex flex-col gap-2.5 border-t border-[#23272e] pt-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-3 md:pt-3.5">
-                <div className="grid grid-cols-5 gap-1.5 md:flex md:items-center" role="group" aria-label="Kendali Manual">
-                  {(
-                    [
-                      { cmd: "LEFT", label: "Kiri" },
-                      { cmd: "FORWARD", label: "Maju" },
-                      { cmd: "STOP", label: "Stop" },
-                      { cmd: "BACKWARD", label: "Mundur" },
-                      { cmd: "RIGHT", label: "Kanan" },
-                    ] as { cmd: DriveCommand; label: string }[]
-                  ).map(({ cmd, label }) => (
+              <div className="mt-2 flex flex-col gap-3 border-t border-[#23272e] pt-3 md:pt-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex rounded-xl border border-[#262a31] bg-[#111317] p-0.5">
                     <button
-                      key={cmd}
                       type="button"
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        startHold(cmd);
-                      }}
-                      onPointerUp={() => cmd !== "STOP" && stopHold()}
-                      onPointerLeave={() => cmd !== "STOP" && activeCmd === cmd && stopHold()}
-                      onClick={(e) => {
-                        if (e.detail === 0) sendDrive(cmd, manualSpeed);
-                      }}
-                      className={`min-h-[42px] rounded-xl px-1.5 text-[11px] font-bold select-none transition md:min-h-[40px] md:px-3 md:text-xs ${
-                        activeCmd === cmd
+                      onClick={() => setControlTab("analog")}
+                      className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition ${
+                        controlTab === "analog"
                           ? "bg-[#c8f135] text-[#0b0c0e]"
-                          : cmd === "STOP"
-                            ? "border border-[#ef4444]/60 bg-[#ef4444]/15 text-[#fecaca] hover:bg-[#ef4444] hover:text-white"
-                            : "border border-[#2b303a] bg-[#1e2127] text-[#e5e7eb] hover:border-[#c8f135]"
+                          : "text-[#8b929e] hover:text-white"
                       }`}
                     >
-                      {label}
+                      Analog
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => setControlTab("buttons")}
+                      className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition ${
+                        controlTab === "buttons"
+                          ? "bg-[#c8f135] text-[#0b0c0e]"
+                          : "text-[#8b929e] hover:text-white"
+                      }`}
+                    >
+                      Tombol
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="manualSpd" className="text-[11px] text-[#8b929e]">
+                      Daya
+                    </label>
+                    <input
+                      id="manualSpd"
+                      type="range"
+                      min={60}
+                      max={255}
+                      step={5}
+                      value={manualSpeed}
+                      onChange={(e) => setManualSpeed(Number(e.target.value))}
+                      className="lime-slider !w-24 md:!w-28"
+                    />
+                    <span className="w-10 text-right font-mono text-xs text-[#c8f135] tabular-nums">
+                      {Math.round((manualSpeed / 255) * 100)}%
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 md:justify-start">
-                  <label htmlFor="manualSpd" className="text-[11px] text-[#8b929e]">
-                    PWM
-                  </label>
-                  <input
-                    id="manualSpd"
-                    type="range"
-                    min={60}
-                    max={255}
-                    step={5}
-                    value={manualSpeed}
-                    onChange={(e) => setManualSpeed(Number(e.target.value))}
-                    className="lime-slider flex-1 md:!w-24 md:flex-none"
-                  />
-                  <span className="w-8 text-right font-mono text-xs text-[#c8f135] tabular-nums md:text-left">
-                    {manualSpeed}
-                  </span>
-                </div>
+                {controlTab === "analog" ? (
+                  <div className="flex flex-col items-center justify-center py-1">
+                    <AnalogStick
+                      limitPct={Math.round((manualSpeed / 255) * 100)}
+                      disabled={telemetry.mode === "AUTO" || Boolean(telemetry.lineCalibrating)}
+                      onMove={(x, y, lim) => sendAnalogDrive(x, y, lim)}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-5 gap-1.5 md:flex md:items-center md:justify-center" role="group" aria-label="Kendali Manual">
+                    {(
+                      [
+                        { cmd: "LEFT", label: "Kiri" },
+                        { cmd: "FORWARD", label: "Maju" },
+                        { cmd: "STOP", label: "Stop" },
+                        { cmd: "BACKWARD", label: "Mundur" },
+                        { cmd: "RIGHT", label: "Kanan" },
+                      ] as { cmd: DriveCommand; label: string }[]
+                    ).map(({ cmd, label }) => (
+                      <button
+                        key={cmd}
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          startHold(cmd);
+                        }}
+                        onPointerUp={() => cmd !== "STOP" && stopHold()}
+                        onPointerLeave={() => cmd !== "STOP" && activeCmd === cmd && stopHold()}
+                        onClick={(e) => {
+                          if (e.detail === 0) sendDrive(cmd, manualSpeed);
+                        }}
+                        className={`min-h-[42px] rounded-xl px-1.5 text-[11px] font-bold select-none transition md:min-h-[40px] md:px-3.5 md:text-xs ${
+                          activeCmd === cmd
+                            ? "bg-[#c8f135] text-[#0b0c0e]"
+                            : cmd === "STOP"
+                              ? "border border-[#ef4444]/60 bg-[#ef4444]/15 text-[#fecaca] hover:bg-[#ef4444] hover:text-white"
+                              : "border border-[#2b303a] bg-[#1e2127] text-[#e5e7eb] hover:border-[#c8f135]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
 

@@ -19,17 +19,22 @@ export interface LineConfig {
 
 export interface RobotTelemetry {
   device: string;
+  firmware?: string;
   staIp?: string;
   isSimulator: boolean;
   mode: RobotMode;
   state: string;
   lineSensors: [number, number, number, number, number];
   lineRaw?: [number, number, number, number, number];
+  lineMin?: [number, number, number, number, number];
+  lineMax?: [number, number, number, number, number];
   lineEnabled?: boolean;
   lineActiveLow?: boolean;
   lineSensitivity?: number;
   lineThreshold?: number;
+  lineCalibrated?: boolean;
   lineCalibrating?: boolean;
+  lineCalMsg?: string;
   lineMask?: [number, number, number, number, number];
   lineDetected: boolean;
   lineError: number;

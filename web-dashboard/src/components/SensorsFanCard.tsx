@@ -23,12 +23,23 @@ export function SensorsFanCard({
   const [thrDraft, setThrDraft] = useState<number>(telemetry.lineThreshold ?? 550);
   const [draggingThr, setDraggingThr] = useState<boolean>(false);
 
+  const isV17 = telemetry.firmware === "v17";
   const lineEnabled = telemetry.lineEnabled ?? true;
   const lineActiveLow = telemetry.lineActiveLow ?? true;
   const lineSensitivity = telemetry.lineSensitivity ?? 50;
   const lineThreshold = telemetry.lineThreshold ?? 550;
   const lineCalibrating = Boolean(telemetry.lineCalibrating);
   const lineMask: [number, number, number, number, number] = telemetry.lineMask ?? [1, 1, 1, 1, 1];
+  const blackSensors = telemetry.lineSensors
+    .map((v, i) => (v && lineMask[i] && lineEnabled ? `S${i + 1}` : null))
+    .filter(Boolean) as string[];
+  const blackCheckStatus = !lineEnabled
+    ? { tone: "warn", text: "Sensor garis nonaktif — klik Aktif untuk menyalakan." }
+    : blackSensors.length === 5
+      ? { tone: "warn", text: "Semua 5 sensor terbaca HITAM! Cek polaritas (Hitam=Rendah/Tinggi) atau threshold." }
+      : blackSensors.length > 0
+        ? { tone: "ok", text: `Terdeteksi HITAM di: ${blackSensors.join(", ")} (Err ${telemetry.lineError >= 0 ? "+" : ""}${telemetry.lineError.toFixed(2)})` }
+        : { tone: "idle", text: "Semua PUTIH — taruh sensor di atas garis hitam untuk cek kesesuaian." };
 
   useEffect(() => {
     if (!draggingThr) {
@@ -106,9 +117,48 @@ export function SensorsFanCard({
               >
                 {rawVal !== undefined ? rawVal : "--"}
               </span>
+              <span
+                className={`mt-0.5 text-[8px] font-bold leading-none ${
+                  active ? "text-[#0b0c0e]/85" : "text-[#6c7380]"
+                }`}
+              >
+                {active ? "HITAM" : "PUTIH"}
+              </span>
             </button>
           );
         })}
+      </div>
+
+      {/* Live Black-Line Check Status */}
+      <div
+        className={`mb-2.5 rounded-lg border px-2.5 py-2 text-[11px] leading-snug ${
+          blackCheckStatus.tone === "ok"
+            ? "border-[#c8f135]/40 bg-[#c8f135]/10 text-[#d9f968]"
+            : blackCheckStatus.tone === "warn"
+              ? "border-[#f59e0b]/50 bg-[#f59e0b]/10 text-[#fde68a]"
+              : "border-[#262a31] bg-[#111317] text-[#9ca3af]"
+        }`}
+      >
+        <div className="font-semibold">{blackCheckStatus.text}</div>
+        {isV17 && telemetry.lineMin && telemetry.lineMax && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#9ca3af]">
+            <span>{telemetry.lineCalibrated ? "Terkalibrasi:" : "Belum kalibrasi:"}</span>
+            {telemetry.lineMin.map((mn, i) => {
+              const mx = telemetry.lineMax?.[i] ?? 0;
+              const ok = mx - mn >= 12;
+              return (
+                <span
+                  key={i}
+                  className={`rounded px-1 py-0.5 ${
+                    ok ? "bg-[#c8f135]/15 text-[#c8f135]" : "bg-[#23272e] text-[#8b929e]"
+                  }`}
+                >
+                  S{i + 1}:{mn}-{mx}
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Compact Line Sensor Controls: Master ON/OFF, Polarity & Auto-Calibrate */}
@@ -124,7 +174,7 @@ export function SensorsFanCard({
               sensitivity: lineSensitivity,
             })
           }
-          className={`min-h-[32px] rounded-lg border px-2 text-[11px] font-bold transition ${
+          className={`min-h-[34px] rounded-lg border px-2 text-[11px] font-bold transition ${
             lineEnabled
               ? "border-[#c8f135]/50 bg-[#c8f135]/15 text-[#c8f135]"
               : "border-[#2c313a] bg-[#111317] text-[#8b929e] hover:text-white"
@@ -135,6 +185,7 @@ export function SensorsFanCard({
 
         <button
           type="button"
+          title="Ubah jika sensor di atas garis hitam terbaca putih"
           onClick={() =>
             onLineConfigChange({
               enabled: lineEnabled,
@@ -143,9 +194,9 @@ export function SensorsFanCard({
               sensitivity: lineSensitivity,
             })
           }
-          className="min-h-[32px] rounded-lg border border-[#2c313a] bg-[#1e2127] px-2 text-[11px] font-semibold text-[#d4d8e0] transition hover:border-[#c8f135] hover:text-white"
+          className="min-h-[34px] rounded-lg border border-[#2c313a] bg-[#1e2127] px-1.5 text-[10px] font-semibold text-[#d4d8e0] transition hover:border-[#c8f135] hover:text-white"
         >
-          {lineActiveLow ? "Hitam" : "Putih"}
+          {lineActiveLow ? "Hitam < Thr" : "Hitam > Thr"}
         </button>
 
         <motion.button
@@ -153,27 +204,27 @@ export function SensorsFanCard({
           type="button"
           disabled={lineCalibrating}
           onClick={onCalibrateLine}
-          className={`min-h-[32px] rounded-lg border px-2 text-[11px] font-bold transition ${
+          className={`min-h-[34px] rounded-lg border px-2 text-[11px] font-bold transition ${
             lineCalibrating
               ? "border-[#c8f135] bg-[#c8f135] text-[#0b0c0e]"
               : "border-[#2c313a] bg-[#1e2127] text-[#c8f135] hover:border-[#c8f135]"
           }`}
         >
-          {lineCalibrating ? "Kalibrasi..." : "Kalibrasi"}
+          {lineCalibrating ? "Geser Sensor..." : isV17 ? "Kalibrasi 6d" : "Kalibrasi"}
         </motion.button>
       </div>
 
-      {/* Direct ADC Threshold 100 - 3800 (commits on release to avoid flooding ESP32 Wi-Fi) */}
+      {/* Direct ADC Threshold (commits on release to avoid flooding ESP32 Wi-Fi) */}
       <div className="mb-4 flex items-center gap-2.5">
         <label htmlFor="lineThrRange" className="text-[11px] text-[#8b929e]">
-          Threshold
+          Ambang
         </label>
         <input
           id="lineThrRange"
           type="range"
-          min={100}
-          max={3800}
-          step={25}
+          min={isV17 ? 0 : 100}
+          max={isV17 ? 4095 : 3800}
+          step={isV17 ? 10 : 25}
           value={thrDraft}
           onPointerDown={() => setDraggingThr(true)}
           onChange={(e) => setThrDraft(Number(e.target.value))}

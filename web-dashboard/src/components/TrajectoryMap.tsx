@@ -73,14 +73,22 @@ export function TrajectoryMap({
 
     const latest = trail[trail.length - 1] || { x: 0, y: 0, heading: -Math.PI / 2 };
     const cx = w * 0.5;
-    const cy = h * 0.54;
+    const cy = h * 0.52;
 
-    // Subtle coordinate grid moving with robot world pose
+    const trackCenterX = 0;
+    const trackCenterY = preset === "OVAL" ? -0.9 : preset === "FIGURE8" ? -0.5 : latest.y;
+    const followRobot =
+      preset === "NONE" ||
+      Math.hypot(latest.x - trackCenterX, latest.y - trackCenterY) >= 3.0;
+    const camX = followRobot ? latest.x : trackCenterX;
+    const camY = followRobot ? latest.y : trackCenterY;
+
+    // Subtle coordinate grid moving with camera pose
     const stepPx = zoom * 0.5;
     ctx.strokeStyle = "#1f232a";
     ctx.lineWidth = 1;
-    const offsetX = ((-latest.x * zoom) % stepPx + stepPx) % stepPx;
-    const offsetY = ((-latest.y * zoom) % stepPx + stepPx) % stepPx;
+    const offsetX = ((-camX * zoom) % stepPx + stepPx) % stepPx;
+    const offsetY = ((-camY * zoom) % stepPx + stepPx) % stepPx;
 
     for (let x = offsetX; x < w; x += stepPx) {
       ctx.beginPath();
@@ -96,8 +104,8 @@ export function TrajectoryMap({
     }
 
     const toScreen = (wx: number, wy: number) => ({
-      sx: cx + (wx - latest.x) * zoom,
-      sy: cy + (wy - latest.y) * zoom,
+      sx: cx + (wx - camX) * zoom,
+      sy: cy + (wy - camY) * zoom,
     });
 
     // Optional reference track overlay (identik 100% dengan fisika simulator)
@@ -146,9 +154,10 @@ export function TrajectoryMap({
       }
     }
 
-    // Live robot glowing puck + directional arrow (matching reference image)
+    // Live robot glowing puck + directional arrow
+    const robotPos = toScreen(latest.x, latest.y);
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(robotPos.sx, robotPos.sy);
 
     ctx.fillStyle = telemetry.flameDetected
       ? "rgba(239, 68, 68, 0.28)"

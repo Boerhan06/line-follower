@@ -116,6 +116,10 @@ export function useRobotTelemetry() {
     baseSpeed: 145,
     manualCmd: "STOP" as DriveCommand,
     manualSpeed: 135,
+    manualAnalogX: 0,
+    manualAnalogY: 0,
+    manualAnalogLimit: 65,
+    manualAnalogActive: false,
     lastManualAt: 0,
     lineEnabled: true,
     lineActiveLow: true,
@@ -227,11 +231,13 @@ export function useRobotTelemetry() {
   const cleanEspHost = espIp.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const reqChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const pendingDriveRef = useRef<{ cmd: DriveCommand; speed: number } | null>(null);
+  const pendingAnalogRef = useRef<{ x: number; y: number; limit: number } | null>(null);
   const busyCountRef = useRef<number>(0);
   const activePollAbortRef = useRef<AbortController | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const wsConnectedRef = useRef<boolean>(false);
   const wsPingSentAtRef = useRef<number>(0);
+  const firmwareRef = useRef<string | undefined>(undefined);
 
   const wsSend = useCallback((payload: object): boolean => {
     const ws = wsRef.current;
@@ -284,6 +290,13 @@ export function useRobotTelemetry() {
         const raw = await res.json();
         const rtt = Math.round(performance.now() - t0);
 
+        if (res.status === 409) {
+          const det = raw?.errorDetail || "Perintah ditolak sementara oleh ESP32.";
+          addLog("WARN", "ESP32", det);
+          setErrorMsg(det);
+          return null;
+        }
+
         if (!res.ok) {
           const code = raw?.errorCode || `HTTP_${res.status}`;
           const det = raw?.errorDetail || res.statusText;
@@ -291,6 +304,7 @@ export function useRobotTelemetry() {
         }
 
         const data = raw as RobotTelemetry;
+        firmwareRef.current = data.firmware;
         consecutiveErrRef.current = 0;
         setLatencyMs(rtt);
 
@@ -392,8 +406,8 @@ export function useRobotTelemetry() {
 
       const connectWs = () => {
         if (disposed || typeof window === "undefined") return;
-        // Browser memblokir ws:// dari halaman https:// -> biarkan fallback HTTP
-        if (window.location.protocol === "https:") return;
+        // Browser memblokir ws:// dari halaman https:// atau firmware V17 (HTTP-only)
+        if (window.location.protocol === "https:" || firmwareRef.current === "v17") return;
 
         try {
           const ws = new WebSocket(`ws://${cleanEspHost}:81`);
@@ -470,6 +484,12 @@ export function useRobotTelemetry() {
       const id = setInterval(() => {
         // Saat WebSocket aktif, hentikan polling HTTP agar ESP32 super ringan & responsif
         if (wsConnectedRef.current) return;
+        if (pendingAnalogRef.current) {
+          const nextA = pendingAnalogRef.current;
+          pendingAnalogRef.current = null;
+          espFetch("/api/control", "POST", nextA);
+          return;
+        }
         if (pendingDriveRef.current) {
           const next = pendingDriveRef.current;
           pendingDriveRef.current = null;
@@ -477,7 +497,7 @@ export function useRobotTelemetry() {
           return;
         }
         espFetch("/api/status");
-      }, 650);
+      }, 450);
 
       return () => {
         disposed = true;
@@ -602,29 +622,51 @@ export function useRobotTelemetry() {
           }
         }
       } else if (s.mode === "MANUAL") {
-        if (s.manualCmd !== "STOP" && now - s.lastManualAt > 650) {
+        if ((s.manualCmd !== "STOP" || s.manualAnalogActive) && now - s.lastManualAt > 650) {
           s.manualCmd = "STOP";
+          s.manualAnalogActive = false;
+          s.manualAnalogX = 0;
+          s.manualAnalogY = 0;
         }
-        const spd = s.manualSpeed;
-        const turn = Math.round(spd * 0.72);
-        if (s.manualCmd === "FORWARD") {
-          leftPwm = spd;
-          rightPwm = spd;
-          s.state = "MANUAL: MAJU";
-        } else if (s.manualCmd === "BACKWARD") {
-          leftPwm = -spd;
-          rightPwm = -spd;
-          s.state = "MANUAL: MUNDUR";
-        } else if (s.manualCmd === "LEFT") {
-          leftPwm = -turn;
-          rightPwm = turn;
-          s.state = "MANUAL: BELOK KIRI";
-        } else if (s.manualCmd === "RIGHT") {
-          leftPwm = turn;
-          rightPwm = -turn;
-          s.state = "MANUAL: BELOK KANAN";
+        if (s.manualAnalogActive) {
+          const l = s.manualAnalogY + s.manualAnalogX;
+          const r = s.manualAnalogY - s.manualAnalogX;
+          const scale = Math.max(100, Math.abs(l), Math.abs(r));
+          const maxPwm = Math.round((s.manualAnalogLimit * 255) / 100);
+          leftPwm = Math.round((l * maxPwm) / scale);
+          rightPwm = Math.round((r * maxPwm) / scale);
+          s.state =
+            s.manualAnalogY > 12
+              ? "ANALOG: MAJU"
+              : s.manualAnalogY < -12
+                ? "ANALOG: MUNDUR"
+                : s.manualAnalogX > 12
+                  ? "ANALOG: KANAN"
+                  : s.manualAnalogX < -12
+                    ? "ANALOG: KIRI"
+                    : "KONTROL MANUAL";
         } else {
-          s.state = "KONTROL MANUAL";
+          const spd = s.manualSpeed;
+          const turn = Math.round(spd * 0.72);
+          if (s.manualCmd === "FORWARD") {
+            leftPwm = spd;
+            rightPwm = spd;
+            s.state = "MANUAL: MAJU";
+          } else if (s.manualCmd === "BACKWARD") {
+            leftPwm = -spd;
+            rightPwm = -spd;
+            s.state = "MANUAL: MUNDUR";
+          } else if (s.manualCmd === "LEFT") {
+            leftPwm = -turn;
+            rightPwm = turn;
+            s.state = "MANUAL: BELOK KIRI";
+          } else if (s.manualCmd === "RIGHT") {
+            leftPwm = turn;
+            rightPwm = -turn;
+            s.state = "MANUAL: BELOK KANAN";
+          } else {
+            s.state = "KONTROL MANUAL";
+          }
         }
       }
 
@@ -727,11 +769,37 @@ export function useRobotTelemetry() {
         return;
       }
       simRef.current.mode = "MANUAL";
+      simRef.current.manualAnalogActive = false;
       simRef.current.manualCmd = cmd;
       simRef.current.manualSpeed = clamp(Math.round(speed), 40, 255);
       simRef.current.lastManualAt = Date.now();
     },
     [source, wsSend, espFetch, addLog]
+  );
+
+  const sendAnalogDrive = useCallback(
+    async (x: number, y: number, limitPct: number) => {
+      const cx = clamp(Math.round(x), -100, 100);
+      const cy = clamp(Math.round(y), -100, 100);
+      const clim = clamp(Math.round(limitPct), 10, 100);
+      if (source === "ESP32") {
+        if (busyCountRef.current > 0 && (cx !== 0 || cy !== 0)) {
+          pendingAnalogRef.current = { x: cx, y: cy, limit: clim };
+          return;
+        }
+        pendingAnalogRef.current = null;
+        await espFetch("/api/control", "POST", { x: cx, y: cy, limit: clim });
+        return;
+      }
+      simRef.current.mode = "MANUAL";
+      simRef.current.manualCmd = "STOP";
+      simRef.current.manualAnalogX = cx;
+      simRef.current.manualAnalogY = cy;
+      simRef.current.manualAnalogLimit = clim;
+      simRef.current.manualAnalogActive = cx !== 0 || cy !== 0;
+      simRef.current.lastManualAt = Date.now();
+    },
+    [source, espFetch]
   );
 
   const setFan = useCallback(
@@ -920,6 +988,7 @@ export function useRobotTelemetry() {
     resetTrajectory,
     setMode,
     sendDrive,
+    sendAnalogDrive,
     setFan,
     savePid,
     updateLineConfig,
