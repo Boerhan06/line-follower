@@ -248,52 +248,75 @@ int8_t fireAimDir=0; // -1 kiri, +1 kanan
 const char WEB_PAGE[] PROGMEM = R"WEB(
 <!DOCTYPE html><html lang="id"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>LineFollower-ESP32 | Analog Arc V17 Kp+ 200Hz + Fire</title>
+<title>Mobil Elmo · ESP32 V17 Cockpit</title>
 
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0c1427;color:#f1f5f9;font-family:Arial,sans-serif}
-main{width:min(560px,100%);margin:auto;padding:16px 12px 32px;text-align:center}
-h1{font-size:23px;margin:12px 0 3px}h3{margin:0 0 9px;font-size:17px}
-p,.note{font-size:12px;color:#b2c1d7;line-height:1.55}
-.card{background:#17233a;border:1px solid #293b56;border-radius:18px;padding:16px;margin-top:14px}
-.modebuttons{display:flex;gap:8px}.modebuttons button{flex:1}
-button{border:0;color:#fff;font-weight:bold;font-size:14px;padding:12px 9px;border-radius:12px;background:#334155;cursor:pointer}
-button.selected{background:#0d9488}button.danger{background:#dc354f;width:100%;margin-top:12px}
-#state{font-weight:bold;color:#73ebdc;font-size:18px;margin:7px 0}
-#pad{width:min(258px,70vw);height:min(258px,70vw);border:3px solid #38506e;border-radius:50%;background:radial-gradient(circle,#203751,#15253d 68%,#101d30);position:relative;margin:14px auto;touch-action:none;user-select:none}
-#pad:before,#pad:after{content:"";position:absolute;background:#4d6683;opacity:.5;pointer-events:none}
-#pad:before{left:50%;top:8%;bottom:8%;width:1px}#pad:after{top:50%;left:8%;right:8%;height:1px}
-#knob{position:absolute;left:50%;top:50%;width:83px;height:83px;border-radius:50%;background:linear-gradient(140deg,#47d0c7,#0c9b91);border:4px solid #a1f8e8;transform:translate(-50%,-50%);pointer-events:none}
-#manualCard.inactive #pad{opacity:.30;pointer-events:none}
-.control{display:flex;align-items:center;gap:9px;margin:13px 0;text-align:left}
-.control label{font-size:12px;flex:1.2}.control input[type=range]{flex:1.8;min-width:0;accent-color:#2dd4bf}
-.control output{width:48px;text-align:right;color:#a7f3d0;font-weight:bold;font-size:12px}
-.control input.adc-number{flex:0 0 73px;width:73px;min-width:0;border:1px solid #526780;border-radius:8px;background:#0c1b2b;color:#a7f3d0;font-weight:bold;font-size:13px;padding:8px 4px;text-align:center}
-select{width:100%;padding:10px;border-radius:10px;background:#0c1b2b;color:#fff;border:1px solid #526780;font-size:13px;margin:7px 0}
-.sensors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
-.sensor{background:#0d1b2e;border:1px solid #344862;padding:9px 3px;border-radius:11px}
-.sensor.black{border-color:#e2a749;background:#342715}
-.sensor span{display:block;color:#b0c1d7;font-size:11px}.sensor strong{display:block;font-size:19px;color:#73ebdc;margin:5px 0}
-.sensor.black strong{color:#ffdc87}.sensor em{color:#93a3ba;font-style:normal;font-size:10px}
-.firegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.flame{background:#0d1b2e;border:1px solid #344862;border-radius:11px;padding:12px 3px}
-.flame.hot{border-color:#ef4444;background:#531b22}
-.flame strong{display:block;font-size:24px;margin:7px 0;color:#a7f3d0}
-.flame.hot strong{color:#ffb4b4}
+:root{--bg:#0b0c0e;--card:#16181c;--card2:#111317;--line:#262a31;--lime:#c8f135;--text:#f4f6f8;--muted:#8b929e;--red:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+.topbar{position:sticky;top:0;z-index:30;background:rgba(16,18,22,.95);backdrop-filter:blur(8px);border-bottom:1px solid #1e2127;padding:10px 14px}
+.topbar-in{width:min(560px,100%);margin:auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;text-align:left}
+.logo{width:36px;height:36px;border-radius:999px;background:#f4f6f8;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand h1{font-size:15px;margin:0;font-weight:700;letter-spacing:-.01em}
+.brand small{display:block;font-size:11px;color:var(--muted);font-family:ui-monospace,monospace}
+.pill-ota{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--lime);font-size:11px;font-weight:700;text-decoration:none}
+main{width:min(560px,100%);margin:auto;padding:12px 12px 88px;text-align:center}
+h3{margin:0 0 8px;font-size:14px;font-weight:700;text-align:left;color:var(--text);display:flex;align-items:center;justify-content:space-between}
+p,.note{font-size:11.5px;color:var(--muted);line-height:1.5;text-align:left;margin:6px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.modebuttons{display:flex;gap:6px}.modebuttons button{flex:1}
+button{border:1px solid #2c313a;color:var(--text);font-weight:700;font-size:13px;min-height:42px;padding:9px 10px;border-radius:12px;background:#1e2127;cursor:pointer;transition:.15s}
+button.selected{background:var(--lime);color:#0b0c0e;border-color:var(--lime)}
+button.danger{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.55);color:#fecaca;width:100%;margin-top:10px}
+button.danger:active{background:var(--red);color:#fff}
+.badge{display:inline-block;padding:3px 9px;border-radius:8px;background:#1e2127;color:var(--lime);font-size:11px;font-weight:700}
+#state{font-weight:700;color:var(--lime);font-size:15px;margin:4px 0}
+#pad{width:min(220px,62vw);height:min(220px,62vw);border:2px solid #2e3440;border-radius:50%;background:radial-gradient(circle,#1c2026,#13161b 70%,#0d0f12);position:relative;margin:12px auto;touch-action:none;user-select:none}
+#pad:before,#pad:after{content:"";position:absolute;background:#2a2f38;opacity:.85;pointer-events:none}
+#pad:before{left:50%;top:10%;bottom:10%;width:1px}#pad:after{top:50%;left:10%;right:10%;height:1px}
+#knob{position:absolute;left:50%;top:50%;width:64px;height:64px;border-radius:50%;background:var(--lime);border:2px solid #e9ff99;box-shadow:0 0 18px rgba(200,241,53,.38);transform:translate(-50%,-50%);pointer-events:none}
+#manualCard.inactive #pad{opacity:.32;pointer-events:none}
+.control{display:flex;align-items:center;gap:8px;margin:10px 0;text-align:left}
+.control label{font-size:11.5px;color:#d4d8e0;flex:1.2}.control input[type=range]{flex:1.8;min-width:0;accent-color:var(--lime)}
+.control output{width:46px;text-align:right;color:var(--lime);font-weight:700;font-size:11.5px;font-family:ui-monospace,monospace}
+.control input.adc-number{flex:0 0 68px;width:68px;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--lime);font-weight:700;font-size:12px;padding:7px 4px;text-align:center;font-family:ui-monospace,monospace}
+select{width:100%;padding:9px;border-radius:10px;background:var(--card2);color:#fff;border:1px solid var(--line);font-size:12px;margin:6px 0}
+.sensors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0}
+.sensor{background:#1e2127;border:1px solid #2a2e37;padding:8px 2px;border-radius:11px;text-align:center}
+.sensor.black{border-color:var(--lime);background:var(--lime);color:#0b0c0e}
+.sensor span{display:block;color:var(--muted);font-size:10px;font-weight:700}.sensor.black span{color:#0b0c0e}
+.sensor strong{display:block;font-size:13px;color:var(--text);margin:4px 0;font-family:ui-monospace,monospace}
+.sensor.black strong{color:#0b0c0e}.sensor em{color:#6c7380;font-style:normal;font-size:9px;font-weight:700}
+.sensor.black em{color:#0b0c0e}
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 12px}
+.presets button{min-height:36px;font-size:11.5px;padding:6px 4px}
+.firegrid{display:grid;grid-template-columns:1fr;gap:7px}
+.flame{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}
+.flame.hot{border-color:var(--red);background:rgba(239,68,68,.15)}
+.flame strong{display:block;font-size:20px;margin:4px 0;color:var(--lime);font-family:ui-monospace,monospace}
+.flame.hot strong{color:#fecaca}
 .rowbtn{display:flex;gap:8px}.rowbtn button{flex:1}
-
-.srow{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:10px 0}
-.ck{border:1px solid #526580;border-radius:8px;padding:9px 4px;font-size:13px;cursor:pointer}
-.ck input{accent-color:#13ad9f;vertical-align:middle}
-#telemetry,#autoStatus{font-size:12px;color:#9fe7de;line-height:1.65}
-#error{font-size:12px;min-height:19px;color:#ffb4b4}
-small{font-size:11px;color:#b4bfd2}hr{border:0;border-top:1px solid #30425b;margin:17px 0}
-</style></head><body><main>
-<h1>LineFollower-ESP32</h1>
-<p>ESP32-WROOM-32 · Analog Arc V17 Kp+ · Target 200 Hz · Flame · MOSFET</p>
+.srow{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.ck{border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:8px 8px;font-size:11.5px;cursor:pointer;text-align:left;color:#d4d8e0}
+.ck input{accent-color:var(--lime);vertical-align:middle;margin-right:6px}
+#telemetry,#autoStatus{font-size:11.5px;color:#d9f968;line-height:1.55;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
+#error{font-size:11.5px;min-height:18px;color:#fecaca;margin-top:6px}
+small{font-size:10.5px;color:var(--muted)}hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.bottombar{position:fixed;inset-x:0;bottom:0;z-index:30;background:rgba(16,18,22,.96);backdrop-filter:blur(8px);border-top:1px solid #1e2127;padding:8px 10px}
+.bottombar-in{width:min(560px,100%);margin:auto;display:flex;gap:6px}
+.bottombar-in button{flex:1;min-height:42px;font-size:12px}
+</style></head><body>
+<header class="topbar"><div class="topbar-in">
+  <div class="brand">
+    <div class="logo"><svg width="24" height="24" viewBox="0 0 64 64" fill="none"><path d="M10 47L25 17H54L39 47H10Z" fill="#0b0c0e" stroke="#c8f135" stroke-width="5" stroke-linejoin="round"/></svg></div>
+    <div><h1>Mobil Elmo</h1><small id="conn">192.168.4.1 · V17 Kp+ Offline</small></div>
+  </div>
+  <a class="pill-ota" href="/update">OTA</a>
+</div></header>
+<main>
 <div class="card">
-  <div class="modebuttons"><button id="manualBtn" class="selected">MANUAL</button><button id="autoBtn">AUTO LINE FOLLOWER</button><button id="fireTestBtn">TEST API</button></div>
-  <button id="stopBtn" class="danger">STOP MOTOR / KEMBALI MANUAL</button>
+  <button id="stopBtn" class="danger" style="margin-top:0">EMERGENCY STOP / KEMBALI MANUAL</button>
   <div id="error"></div>
 </div>
 <div class="card" id="manualCard">
@@ -365,6 +388,12 @@ small{font-size:11px;color:#b4bfd2}hr{border:0;border-top:1px solid #30425b;marg
   <hr>
   </details>
   <h3>KOREKSI BELOK (PD)</h3>
+  <div class="presets">
+    <button type="button" onclick="applyPreset(0.08,0,45)">Aman</button>
+    <button type="button" onclick="applyPreset(0.12,0,55)">Seimbang</button>
+    <button type="button" onclick="applyPreset(0.18,0.02,50)">Tikungan</button>
+    <button type="button" onclick="applyPreset(0.24,0.03,75)">Racing</button>
+  </div>
   <div class="control"><label for="kp">Kp · respons belok</label><input id="kp" type="range" min="0" max="2.00" step="0.01" value="0.12"><output id="kpVal">0.12</output><input id="kpNum" class="adc-number" type="number" min="0" max="2.00" step="0.01" value="0.12" aria-label="Nilai Kp presisi"></div>
   <div class="control"><label for="kd">Kd · respons perubahan</label><input id="kd" type="range" min="0" max="0.25" step="0.01" value="0.00"><output id="kdVal">0.00</output></div>
   <div class="control"><label for="turn">Maks koreksi belok</label><input id="turn" type="range" min="10" max="95" step="1" value="18"><output id="turnVal">18%</output></div>
@@ -390,9 +419,10 @@ small{font-size:11px;color:#b4bfd2}hr{border:0;border-top:1px solid #30425b;marg
   <p class="note">Default: robot terus berputar ke arah garis terakhir (kanan atau kiri) sampai menemukan garis. Gunakan STOP darurat / pemutus daya saat menguji.</p>
   <p class="note">Slider speed mengubah duty PWM PWMA/PWMB TB6612FNG. STBY wajib dihubungkan ke 3V3. Pengaturan kembali default ketika restart.</p>
 </div>
-<p class="note" id="conn">Wi-Fi: LineFollower-ESP32 · password: 12345678 · http://192.168.4.1</p>
-<p class="note"><a href="/update" style="color:#73ebdc;font-weight:bold">Update Firmware Wi-Fi (OTA /update)</a></p>
-</main><script>
+<p class="note"><a href="/update" style="color:#c8f135;font-weight:bold">Update Firmware Wi-Fi (OTA /update)</a></p>
+</main>
+<nav class="bottombar"><div class="bottombar-in modebuttons"><button id="manualBtn" class="selected">Manual</button><button id="autoBtn">Auto</button><button id="fireTestBtn">Test Api</button></div></nav>
+<script>
 const $=id=>document.getElementById(id);
 let mode='manual',active=false,x=0,y=0,changing=false,lastSend=0,pollBusy=false;
 let timerConfig=null,configBusy=false,configPending=false,loadingSettings=true;
@@ -401,6 +431,12 @@ const order=[1,2,3,4,5];
 $('sensors').innerHTML=order.map(n=>'<div class="sensor" id="ir'+n+'"><span>IR'+n+' (GPIO'+(31+n)+')</span><strong id="v'+n+'">—</strong><em id="c'+n+'">MENUNGGU</em></div>').join('');
 $('innerChoices').innerHTML=order.map(n=>'<label class="ck"><input type="checkbox" id="m'+n+'" '+((n===3)?'checked':'')+'> IR'+n+'</label>').join('');
 function showError(t){$('error').textContent=t||'';}
+function applyPreset(kpV,kdV,spdV){
+ $('kp').value=kpV.toFixed(2);$('kpNum').value=$('kp').value;$('kpVal').textContent=$('kp').value;
+ $('kd').value=kdV.toFixed(2);$('kdVal').textContent=$('kd').value;
+ $('base').value=spdV;$('baseVal').textContent=spdV+'%';
+ scheduleConfig();showError('Preset diterapkan: Kp '+$('kp').value+', Speed '+spdV+'%');
+}
 function setUI(m){
  mode=m;$('manualBtn').classList.toggle('selected',m==='manual');$('autoBtn').classList.toggle('selected',m==='auto');
  $('fireTestBtn').classList.toggle('selected',m==='fire');
