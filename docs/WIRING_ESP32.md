@@ -8,6 +8,8 @@ Panduan skema kabel lengkap untuk **ESP32 biasa (`ESP32-WROOM-32 DevKit`, 30-pin
 - **Pemadam Api:** Sensor Api (`DO`) + Kipas 4010 via Modul MOSFET Driver (Optocoupler)
 - **Wi-Fi AP & OTA:** `LineFollower-ESP32` (password `12345678`, `http://192.168.4.1`, WebSocket port `81`, Web OTA `/update` & `/api/ota`)
 
+![Diagram Wiring Lengkap ESP32-WROOM-32, TB6612FNG, Motor & Sensor](./wiring-esp32-wroom32.svg)
+
 ---
 
 ## 1. Jalur Daya dari Baterai 7.4V + Saklar Utama
