@@ -17,6 +17,7 @@ const cliPath = path.join(
   "arduino-cli.exe"
 );
 
+
 if (!fs.existsSync(cliPath)) {
   console.error("arduino-cli.exe tidak ditemukan di:", cliPath);
   process.exit(1);
@@ -159,7 +160,7 @@ if (action === "wifi") {
     } catch (err) {
       console.error(
         `\nGagal menghubungi http://${ip}/api/ota (${err.message}).\n` +
-          `Pastikan Wi-Fi laptop sudah tersambung ke ${target.defaultSsid} (password 12345678).`
+        `Pastikan Wi-Fi laptop sudah tersambung ke ${target.defaultSsid} (password 12345678).`
       );
       process.exit(1);
     }
