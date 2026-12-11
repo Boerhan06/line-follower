@@ -15,6 +15,7 @@ import { PidStabilityChart } from "@/components/PidStabilityChart";
 import { TelemetryChartsGrid } from "@/components/TelemetryChartsGrid";
 import { LogCard } from "@/components/LogCard";
 import { AnalogStick } from "@/components/AnalogStick";
+import { VisionFireCard } from "@/components/VisionFireCard";
 import type { DriveCommand, RobotMode } from "@/types/robot";
 
 export default function CockpitPage() {
@@ -761,6 +762,19 @@ export default function CockpitPage() {
             <SpeedGaugeCluster leftPwm={telemetry.leftPwm} rightPwm={telemetry.rightPwm} />
           </div>
         </motion.div>
+
+        {/* Computer Vision Fire Detection & Auto-Start Mission */}
+        <VisionFireCard
+          robotMode={telemetry.mode}
+          robotState={telemetry.state}
+          robotFlameDetected={telemetry.flameDetected}
+          fanOn={telemetry.fanOn}
+          onTriggerAutoStart={() => {
+            playFlameAlert();
+            setMode("AUTO", true);
+          }}
+          onLog={addLog}
+        />
 
         {/* Bottom Full-Width PID Stability Chart */}
         <PidStabilityChart telemetry={telemetry} />

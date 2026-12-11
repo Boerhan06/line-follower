@@ -720,14 +720,14 @@ export function useRobotTelemetry() {
 
   // --- Commands ---
   const setMode = useCallback(
-    async (mode: RobotMode) => {
+    async (mode: RobotMode, force = false) => {
       if (source === "ESP32") {
         if (wsSend({ type: "MODE", mode })) {
           addLog("OK", "WS", `Mode -> ${mode}`);
           return;
         }
-        addLog("INFO", "CMD", `Mengirim ubah mode -> ${mode}`);
-        const res = await espFetch("/api/mode", "POST", { mode });
+        addLog("INFO", "CMD", `Mengirim ubah mode -> ${mode}${force ? " (Auto-Start CV)" : ""}`);
+        const res = await espFetch("/api/mode", "POST", force ? { mode, force: true } : { mode });
         if (res) addLog("OK", "MODE", `Mode aktif: ${res.mode} (${res.state})`);
         return;
       }

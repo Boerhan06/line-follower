@@ -208,7 +208,7 @@ void resetAutoController(); // forward declaration for FIRE FSM
 // AUTO FIRE mengambil alih mode AUTO. Pada MANUAL sensor tetap dimonitor,
 // tetapi kipas hanya menyala jika tombol FAN ON ditekan.
 enum FireState {
-  FIRE_IDLE, FIRE_BRAKE, FIRE_AIM, FIRE_VERIFY,
+  FIRE_IDLE, FIRE_BRAKE, FIRE_AIM_L, FIRE_AIM_R, FIRE_AIM_CENTER,
   FIRE_FAN, FIRE_DONE, FIRE_FAIL
 };
 // Prototype manual: Arduino sketch preprocessor tidak mendeklarasikan
@@ -222,15 +222,19 @@ bool manualFanOverride=false;
 bool manualFlameFanActive=false;
 bool manualFlameNeedsClear=false;
 unsigned long manualFlameFanStart=0;
-int fireAimPower=60;                   // PWM setiap roda saat cari arah api
-unsigned long fireAimTimeoutMs=2000; // batas pencarian sudut api
-unsigned long fireFanMaxMs=7000;     // kipas berhenti walau api masih ada
-const unsigned long FIRE_TRIGGER_MS=120;
+int fireAimPower=42;                   // PWM pelan saat membidik kerucut api
+unsigned long fireAimTimeoutMs=2000;   // batas pencarian sudut api
+unsigned long fireFanMaxMs=9000;       // kipas berhenti otomatis maks 9 dtk
+const unsigned long FIRE_TRIGGER_MS=80;
 const unsigned long FIRE_BRAKE_MS=100;
-const unsigned long FIRE_CENTER_STABLE_MS=160;
-const unsigned long FIRE_AIM_ON_MS=105;
-const unsigned long FIRE_AIM_OFF_MS=95;
+const unsigned long FIRE_AIM_LEFT_MAX_MS=420;
+const unsigned long FIRE_AIM_RIGHT_MAX_MS=900;
+const unsigned long FIRE_WIGGLE_AFTER_MS=2500;
+const unsigned long FIRE_WIGGLE_HALF_MS=160;
+const int FIRE_WIGGLE_PWM=38;
 const unsigned long FIRE_GONE_MS=1300;
+unsigned long fireConeStartMs=0, fireConeDurMs=0, fireCenterDurMs=0;
+bool fireConeSeen=false;
 int flameRaw[3]={1,1,1};
 bool flameHit[3]={false,false,false};
 uint32_t flameEdges[3]={0,0,0};
@@ -691,6 +695,7 @@ void resetFire(){
   fireStateAt=fireAimStart=fireFanStart=0;
   fireAimDir=0;
   flameGoneSince=0;
+  fireConeStartMs=0;fireConeDurMs=0;fireCenterDurMs=0;fireConeSeen=false;
   manualFanOverride=false;
   manualFlameFanActive=false;
   manualFlameNeedsClear=false;
@@ -705,9 +710,12 @@ const char* fireStatusText(){
  }
  switch(fireState){
   case FIRE_IDLE:return "MONITOR (BELUM ADA API)";
-  case FIRE_BRAKE:return "API TERDETEKSI - STOP";
-  case FIRE_FAN:return "KIPAS MENYALA - ROBOT STOP";
-  case FIRE_DONE:return "SIKLUS KIPAS SELESAI - STOP";
+  case FIRE_BRAKE:return "API TERDETEKSI - REM";
+  case FIRE_AIM_L:return "BIDIK API - SAPU KIRI";
+  case FIRE_AIM_R:return "BIDIK API - UKUR SUDUT KANAN";
+  case FIRE_AIM_CENTER:return "BIDIK API - ARAH TENGAH";
+  case FIRE_FAN:return "KIPAS MENYALA - PADAMKAN API";
+  case FIRE_DONE:return "API PADAM - SELESAI";
   case FIRE_FAIL:return "PEMADAMAN DIBATALKAN - STOP";
   default:return "MEMPROSES API";
  }
@@ -754,17 +762,71 @@ bool fireAutomationStep(){
  if(fireState==FIRE_BRAKE){
   stopMotor();
   if(now-fireStateAt>=FIRE_BRAKE_MS&&flameHit[1]){
-    setFan(true);fireFanStart=now;setFireState(FIRE_FAN);
+    if(robotMode==MODE_AUTO){
+      fireConeStartMs=0;fireConeDurMs=0;fireCenterDurMs=0;fireConeSeen=false;
+      setFireState(FIRE_AIM_L);
+    }else{
+      setFan(true);fireFanStart=now;setFireState(FIRE_FAN);
+    }
   } else if(now-fireStateAt>=FIRE_BRAKE_MS+500&&!flameHit[1]){
     setFireState(FIRE_FAIL);
   }
   return true;
  }
+ if(fireState==FIRE_AIM_L){
+  // Putar pelan ke KIRI sampai tepat keluar dari tepi kiri kerucut api
+  driveRobot(-fireAimPower,fireAimPower);
+  bool leftEdgeExited=(!flameHit[1] && flameGoneSince!=0 && (now-flameGoneSince)>=35UL);
+  if(leftEdgeExited || (now-fireStateAt)>=FIRE_AIM_LEFT_MAX_MS){
+    stopMotor();
+    fireConeSeen=false;fireConeStartMs=0;fireConeDurMs=0;
+    setFireState(FIRE_AIM_R);
+  }
+  return true;
+ }
+ if(fireState==FIRE_AIM_R){
+  // Putar pelan ke KANAN melintasi seluruh kerucut api dan ukur durasinya
+  driveRobot(fireAimPower,-fireAimPower);
+  if(flameHit[1]){
+    if(!fireConeSeen){fireConeSeen=true;fireConeStartMs=now;}
+    fireConeDurMs=now-fireConeStartMs;
+  }
+  bool rightEdgeExited=(fireConeSeen && !flameHit[1] && flameGoneSince!=0 && (now-flameGoneSince)>=35UL);
+  if(rightEdgeExited || (now-fireStateAt)>=FIRE_AIM_RIGHT_MAX_MS){
+    stopMotor();
+    if(fireConeSeen && fireConeDurMs>=30UL){
+      fireCenterDurMs=constrain(fireConeDurMs/2UL,35UL,340UL);
+      setFireState(FIRE_AIM_CENTER);
+    }else{
+      // Jika sudah menghadap api di ujung sapuan, langsung tiup
+      setFan(true);fireFanStart=now;setFireState(FIRE_FAN);
+    }
+  }
+  return true;
+ }
+ if(fireState==FIRE_AIM_CENTER){
+  // Putar balik ke KIRI setengah lebar kerucut agar kipas tepat di tengah lilin
+  driveRobot(-fireAimPower,fireAimPower);
+  if((now-fireStateAt)>=fireCenterDurMs){
+    stopMotor();
+    setFan(true);fireFanStart=now;setFireState(FIRE_FAN);
+  }
+  return true;
+ }
  if(fireState==FIRE_FAN){
-  stopMotor();
-  if(now-fireFanStart>=fireFanMaxMs ||
+  unsigned long blowMs=now-fireFanStart;
+  if(robotMode==MODE_AUTO && blowMs>=FIRE_WIGGLE_AFTER_MS && flameHit[1]){
+    // Jika api belum padam setelah 2.5 detik, goyang tipis kiri-kanan sambil meniup
+    unsigned long phase=((blowMs-FIRE_WIGGLE_AFTER_MS)/FIRE_WIGGLE_HALF_MS)%4UL;
+    if(phase==0)driveRobot(-FIRE_WIGGLE_PWM,FIRE_WIGGLE_PWM);
+    else if(phase==2)driveRobot(FIRE_WIGGLE_PWM,-FIRE_WIGGLE_PWM);
+    else stopMotor();
+  }else{
+    stopMotor();
+  }
+  if(blowMs>=fireFanMaxMs ||
      (flameGoneSince!=0&&now-flameGoneSince>=FIRE_GONE_MS)){
-    setFan(false);setFireState(FIRE_DONE);
+    stopMotor();setFan(false);setFireState(FIRE_DONE);
   }
   return true;
  }
@@ -1263,8 +1325,10 @@ void handleApiMode(){
   String m=extractJsonStr(body,"mode");m.toUpperCase();
   stopMotor();resetAutoController();resetFire();
   if(m=="AUTO"){
+    bool forceStart=false;
+    extractJsonFlag(body,"force",forceStart);
     readIR();
-    if(!garisTerbaca){
+    if(!garisTerbaca && !forceStart){
       uiIdleState=true;robotMode=MODE_MANUAL;
       sendCorsHeaders();
       server.send(409,"application/json","{\"ok\":false,\"errorDetail\":\"Garis belum terdeteksi! Letakkan sensor di atas garis hitam atau cek polaritas/kalibrasi.\"}");
