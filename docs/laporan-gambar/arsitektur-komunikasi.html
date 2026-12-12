@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arsitektur Komunikasi HTTP, Visi Komputer, dan Web OTA</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-soft:    #667085;
+      --color-accent:  #bf4520;
+      --color-link:    #2e5aa8;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem 2rem;
+    }
+
+    .frame { max-width: 1120px; width: 100%; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.45rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.4rem;
+    }
+
+    svg { width: 100%; min-width: 900px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Arsitektur Komunikasi · ESP32-WROOM-32 V17 Kp+ OTA</p>
+    <h1>Komunikasi HTTP lokal, visi komputer, dan Web OTA</h1>
+
+    <svg viewBox="0 0 1000 492" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arch-title arch-desc">
+      <title id="arch-title">Arsitektur Komunikasi HTTP Lokal, Visi Komputer, dan Web OTA</title>
+      <desc id="arch-desc">Diagram arsitektur komunikasi point-to-point antara dasbor Next.js di laptop dan browser ponsel menuju titik akses Wi-Fi ESP32-WROOM-32 (192.168.4.1), server HTTP REST API port 80, serta loop kendali 200 Hz dan layanan Web OTA.</desc>
+
+      <defs>
+        <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+          <circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.10)"/>
+        </pattern>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+        </marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+        </marker>
+        <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+        </marker>
+      </defs>
+
+      <!-- Background -->
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+      <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+
+      <!-- Zone 1: Klien Lokal (drawn before arrows and nodes) -->
+      <rect x="36" y="44" width="256" height="352" rx="8"
+            fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <rect x="112" y="48" width="104" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="164" y="57" fill="#667085" font-size="7.5" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.14em">KLIEN LOKAL</text>
+
+      <!-- Zone 2: Robot ESP32-WROOM-32 -->
+      <rect x="676" y="44" width="288" height="352" rx="8"
+            fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <rect x="748" y="48" width="144" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="820" y="57" fill="#667085" font-size="7.5" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.14em">ESP32-WROOM-32</text>
+
+      <!-- Connectors (orthogonal r=8, drawn behind boxes, zero crossings) -->
+      <!-- 1. Laptop -> Wi-Fi AP (POST /api/mode & kontrol) -->
+      <path d="M 272,128 H 336 Q 344,128 344,136 V 196 Q 344,204 352,204 H 384"
+            fill="none" stroke="#2e5aa8" stroke-width="1.3" marker-end="url(#arrow-link)"/>
+
+      <!-- 2. Wi-Fi AP -> Laptop (JSON Status, dashed return) -->
+      <path d="M 384,228 H 324 Q 316,228 316,220 V 176 Q 316,168 308,168 H 272"
+            fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+      <!-- 3. Ponsel -> Wi-Fi AP (HTTP :80 luring) -->
+      <path d="M 272,316 H 336 Q 344,316 344,308 V 268 Q 344,260 352,260 H 384"
+            fill="none" stroke="#2e5aa8" stroke-width="1.3" marker-end="url(#arrow-link)"/>
+
+      <!-- 4. Wi-Fi AP -> Server HTTP ESP32 (Perintah REST, focal coral) -->
+      <path d="M 580,204 H 612 Q 620,204 620,196 V 136 Q 620,128 628,128 H 696"
+            fill="none" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+
+      <!-- 5. Server HTTP ESP32 -> Wi-Fi AP (JSON Status, dashed return) -->
+      <path d="M 696,176 H 652 Q 644,176 644,184 V 236 Q 644,244 636,244 H 580"
+            fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+      <!-- 6. Server HTTP -> Kendali 200 Hz & OTA (internal vertical) -->
+      <line x1="820" y1="208" x2="820" y2="260"
+            stroke="#4f5d75" stroke-width="1.3" marker-end="url(#arrow)"/>
+
+      <!-- Connector Labels (masked on paper, clear of all boxes and strokes) -->
+      <rect x="296" y="106" width="80" height="14" rx="2" fill="#f5f5f5"/>
+      <text x="336" y="116" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.06em">POST /api/*</text>
+
+      <rect x="296" y="232" width="60" height="14" rx="2" fill="#f5f5f5"/>
+      <text x="326" y="242" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.06em">JSON</text>
+
+      <rect x="296" y="320" width="64" height="14" rx="2" fill="#f5f5f5"/>
+      <text x="328" y="330" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.06em">HTTP :80</text>
+
+      <rect x="596" y="106" width="76" height="14" rx="2" fill="#f5f5f5"/>
+      <text x="634" y="116" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.06em">PERINTAH</text>
+
+      <rect x="596" y="248" width="76" height="14" rx="2" fill="#f5f5f5"/>
+      <text x="634" y="258" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.06em">TELEMETRI</text>
+
+      <rect x="828" y="226" width="96" height="14" rx="2" fill="#f5f5f5"/>
+      <text x="876" y="236" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+            text-anchor="middle" letter-spacing="0.06em">KENDALI · OTA</text>
+
+      <!-- Node 1: Laptop · Dasbor Next.js -->
+      <rect x="56" y="80" width="216" height="120" rx="6" fill="#f5f5f5"/>
+      <rect x="56" y="80" width="216" height="120" rx="6" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+      <rect x="64" y="88" width="32" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.45)" stroke-width="0.8"/>
+      <text x="80" y="97" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+      <text x="164" y="122" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Laptop · Dasbor Next.js</text>
+      <text x="164" y="142" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">localhost:3001 · Proxy /api/esp</text>
+      <text x="164" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">VisionFireCard ROI (~15 FPS)</text>
+      <text x="164" y="178" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Tuas Analog · Monitor ADC</text>
+
+      <!-- Node 2: Ponsel · Browser Langsung -->
+      <rect x="56" y="256" width="216" height="120" rx="6" fill="#f5f5f5"/>
+      <rect x="56" y="256" width="216" height="120" rx="6" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+      <rect x="64" y="264" width="40" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.45)" stroke-width="0.8"/>
+      <text x="84" y="273" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LURING</text>
+      <text x="164" y="298" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Ponsel · Browser Langsung</text>
+      <text x="164" y="318" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">http://192.168.4.1 (tanpa laptop)</text>
+      <text x="164" y="336" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Joystick · Preset PD · Kalibrasi</text>
+      <text x="164" y="354" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Unggah Firmware via /update</text>
+
+      <!-- Node 3: Wi-Fi Access Point -->
+      <rect x="384" y="172" width="196" height="120" rx="6" fill="#f5f5f5"/>
+      <rect x="384" y="172" width="196" height="120" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <rect x="392" y="180" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.25)" stroke-width="0.8"/>
+      <text x="406" y="189" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AP</text>
+      <text x="572" y="284" fill="rgba(45,49,66,0.06)" font-size="30" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="end">01</text>
+      <text x="482" y="214" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Wi-Fi Access Point</text>
+      <text x="482" y="234" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">SSID: LineFollower-ESP32</text>
+      <text x="482" y="252" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">IP 192.168.4.1 · HTTP :80</text>
+      <text x="482" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Point-to-Point · Tanpa Broker</text>
+
+      <!-- Node 4: Server HTTP & REST API (Focal Coral) -->
+      <rect x="696" y="80" width="248" height="128" rx="6" fill="#f5f5f5"/>
+      <rect x="696" y="80" width="248" height="128" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+      <rect x="704" y="88" width="32" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+      <text x="720" y="97" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+      <text x="936" y="200" fill="rgba(191,69,32,0.10)" font-size="30" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="end">02</text>
+      <text x="820" y="120" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Server HTTP &amp; REST API</text>
+      <text x="820" y="140" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">GET /api/status · POST /api/mode</text>
+      <text x="820" y="158" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/api/control · /api/pid · /api/fan</text>
+      <text x="820" y="176" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/api/line-calibrate · /api/ota</text>
+      <text x="820" y="194" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">CORS JSON · Web OTA .bin</text>
+
+      <!-- Node 5: Loop Kendali 200 Hz & NVS -->
+      <rect x="696" y="260" width="248" height="116" rx="6" fill="#f5f5f5"/>
+      <rect x="696" y="260" width="248" height="116" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="704" y="268" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="720" y="277" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">MCU</text>
+      <text x="820" y="302" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Kendali 200 Hz &amp; Flash</text>
+      <text x="820" y="322" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Analog Arc PD (5 ms/siklus)</text>
+      <text x="820" y="340" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">FSM Pemadam · Simpan NVS</text>
+      <text x="820" y="358" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Pembaruan ArduinoOTA</text>
+
+      <!-- Legend strip -->
+      <line x1="36" y1="420" x2="964" y2="420" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+      <text x="36" y="438" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGENDA · ARSITEKTUR POINT-TO-POINT</text>
+
+      <rect x="36" y="454" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <text x="58" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Titik fokus API</text>
+
+      <rect x="176" y="454" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="198" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Inti kendali</text>
+
+      <rect x="304" y="454" width="14" height="10" rx="2" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+      <text x="326" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Klien lokal</text>
+
+      <rect x="424" y="454" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="446" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Jaringan AP</text>
+
+      <line x1="552" y1="459" x2="580" y2="459" stroke="#2e5aa8" stroke-width="1.3" marker-end="url(#arrow-link)"/>
+      <text x="588" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Permintaan HTTP</text>
+
+      <line x1="712" y1="459" x2="740" y2="459" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+      <text x="748" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Alur perintah</text>
+
+      <line x1="852" y1="459" x2="880" y2="459" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+      <text x="888" y="463" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Respons JSON</text>
+    </svg>
+  </div>
+</body>
+</html>

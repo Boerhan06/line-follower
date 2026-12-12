@@ -213,7 +213,7 @@ void resetAutoController(); // forward declaration for FIRE FSM
 // tetapi kipas hanya menyala jika tombol FAN ON ditekan.
 enum FireState {
   FIRE_IDLE, FIRE_BRAKE, FIRE_AIM_L, FIRE_AIM_R, FIRE_AIM_CENTER,
-  FIRE_FAN, FIRE_UTURN, FIRE_DONE, FIRE_FAIL
+  FIRE_FAN, FIRE_UTURN, FIRE_HOME_ENTER, FIRE_HOME_TURN, FIRE_DONE, FIRE_FAIL
 };
 // Prototype manual: Arduino sketch preprocessor tidak mendeklarasikan
 // setFireState(FireState) sebelum enum FireState tersedia.
@@ -229,8 +229,9 @@ unsigned long manualFlameFanStart=0;
 int fireAimPower=42;                   // PWM pelan saat membidik kerucut api
 unsigned long fireAimTimeoutMs=2000;   // batas pencarian sudut api
 unsigned long fireFanMaxMs=9000;       // kipas berhenti otomatis maks 9 dtk
-const unsigned long FIRE_TRIGGER_MS=80;
+const unsigned long FIRE_TRIGGER_MS=20;        // respons cepat (4x lebih peka) terhadap kilatan api
 const unsigned long FIRE_BRAKE_MS=100;
+const unsigned long FIRE_BRAKE_GRACE_MS=250;   // toleransi kedipan api saat rem agar tidak batal
 const unsigned long FIRE_AIM_LEFT_MAX_MS=420;
 const unsigned long FIRE_AIM_RIGHT_MAX_MS=900;
 const unsigned long FIRE_WIGGLE_AFTER_MS=2500;
@@ -240,19 +241,27 @@ const unsigned long FIRE_GONE_MS=1300;
 const unsigned long FIRE_UTURN_MIN_MS=340;
 const unsigned long FIRE_UTURN_MAX_MS=1800;
 const int FIRE_UTURN_PWM=55;
-const unsigned long HOME_BOX_CONFIRM_MS=80;
+const unsigned long HOME_BOX_CONFIRM_MS=60;    // deteksi cepat kotak hitam besar titik awal/akhir
+const unsigned long HOME_ENTER_MS=180;         // maju masuk ke tengah kotak hitam (tanpa mundur)
+const int HOME_ENTER_PWM=48;
+const unsigned long HOME_TURN_MIN_MS=450;      // minimal putar kiri 180 derajat
+const unsigned long HOME_TURN_MAX_MS=750;      // batas aman 180 derajat bila kotak hitam sangat besar
+const int HOME_TURN_PWM=55;                    // putar kiri di tempat (kanan maju, tidak mundur)
 unsigned long fireConeStartMs=0, fireConeDurMs=0, fireCenterDurMs=0;
 bool fireConeSeen=false;
 bool returningHome=false, homeBoxReached=false;
-uint8_t uturnReacquireCount=0;
+uint8_t uturnReacquireCount=0, homeTurnReacquireCount=0;
 unsigned long homeBoxSince=0;
 int flameRaw[3]={1,1,1};
 bool flameHit[3]={false,false,false};
 uint32_t flameEdges[3]={0,0,0};
 unsigned long flameLastHitMs[3]={0,0,0};
 const unsigned long FLAME_RECENT_MS=2500;
+inline bool flameSeenWithin(unsigned long now,unsigned long ms){
+ return flameLastHitMs[1]!=0&&(unsigned long)(now-flameLastHitMs[1])<=ms;
+}
 inline bool flameRecentlyHit(int i,unsigned long now){
- return i==1&&flameLastHitMs[1]!=0&&(unsigned long)(now-flameLastHitMs[1])<=FLAME_RECENT_MS;
+ return i==1&&flameSeenWithin(now,FLAME_RECENT_MS);
 }
 
 unsigned long flameAnySince=0, flameCenterSince=0, flameGoneSince=0;
@@ -715,7 +724,7 @@ void resetFire(){
   flameGoneSince=0;
   fireConeStartMs=0;fireConeDurMs=0;fireCenterDurMs=0;fireConeSeen=false;
   returningHome=false;homeBoxReached=false;
-  uturnReacquireCount=0;homeBoxSince=0;
+  uturnReacquireCount=0;homeTurnReacquireCount=0;homeBoxSince=0;
   manualFanOverride=false;
   manualFlameFanActive=false;
   manualFlameNeedsClear=false;
@@ -736,7 +745,9 @@ const char* fireStatusText(){
   case FIRE_AIM_CENTER:return "BIDIK API - ARAH TENGAH";
   case FIRE_FAN:return "KIPAS MENYALA - PADAMKAN API";
   case FIRE_UTURN:return "PUTAR BALIK 180 KE TITIK AWAL";
-  case FIRE_DONE:return homeBoxReached?"SAMPAI TITIK AWAL (KOTAK HITAM) - SELESAI":"API PADAM - SELESAI";
+  case FIRE_HOME_ENTER:return "MASUK KOTAK HITAM TITIK AWAL";
+  case FIRE_HOME_TURN:return "PARKIR: PUTAR BALIK 180 DI TITIK AWAL";
+  case FIRE_DONE:return homeBoxReached?"PARKIR 180 SELESAI - DIAM DI TITIK AWAL":"API PADAM - SELESAI";
   case FIRE_FAIL:return "PEMADAMAN DIBATALKAN - STOP";
   default:return "MEMPROSES API";
  }
@@ -783,16 +794,17 @@ bool fireAutomationStep(){
  }
  if(fireState==FIRE_BRAKE){
   stopMotor();
-  if(now-fireStateAt>=FIRE_BRAKE_MS&&flameHit[1]){
+  bool flameConfirmed=flameHit[1]||flameSeenWithin(now,FIRE_BRAKE_GRACE_MS);
+  if(now-fireStateAt>=FIRE_BRAKE_MS&&flameConfirmed){
     if(robotMode==MODE_AUTO){
       fireConeStartMs=0;fireConeDurMs=0;fireCenterDurMs=0;fireConeSeen=false;
-  returningHome=false;homeBoxReached=false;
-  uturnReacquireCount=0;homeBoxSince=0;
+      returningHome=false;homeBoxReached=false;
+      uturnReacquireCount=0;homeTurnReacquireCount=0;homeBoxSince=0;
       setFireState(FIRE_AIM_L);
     }else{
       setFan(true);fireFanStart=now;setFireState(FIRE_FAN);
     }
-  } else if(now-fireStateAt>=FIRE_BRAKE_MS+500&&!flameHit[1]){
+  } else if(now-fireStateAt>=FIRE_BRAKE_MS+500&&!flameConfirmed){
     setFireState(FIRE_FAIL);
   }
   return true;
@@ -800,7 +812,7 @@ bool fireAutomationStep(){
  if(fireState==FIRE_AIM_L){
   // Putar pelan ke KIRI sampai tepat keluar dari tepi kiri kerucut api
   driveRobot(-fireAimPower,fireAimPower);
-  bool leftEdgeExited=(!flameHit[1] && flameGoneSince!=0 && (now-flameGoneSince)>=35UL);
+  bool leftEdgeExited=(!flameHit[1] && flameGoneSince!=0 && (now-flameGoneSince)>=50UL);
   if(leftEdgeExited || (now-fireStateAt)>=FIRE_AIM_LEFT_MAX_MS){
     stopMotor();
     fireConeSeen=false;fireConeStartMs=0;fireConeDurMs=0;
@@ -815,7 +827,7 @@ bool fireAutomationStep(){
     if(!fireConeSeen){fireConeSeen=true;fireConeStartMs=now;}
     fireConeDurMs=now-fireConeStartMs;
   }
-  bool rightEdgeExited=(fireConeSeen && !flameHit[1] && flameGoneSince!=0 && (now-flameGoneSince)>=35UL);
+  bool rightEdgeExited=(fireConeSeen && !flameHit[1] && flameGoneSince!=0 && (now-flameGoneSince)>=50UL);
   if(rightEdgeExited || (now-fireStateAt)>=FIRE_AIM_RIGHT_MAX_MS){
     stopMotor();
     if(fireConeSeen && fireConeDurMs>=30UL){
@@ -883,6 +895,38 @@ bool fireAutomationStep(){
     returningHome=true;homeBoxSince=0;
     resetAutoController();
     setFireState(FIRE_IDLE);
+  }
+  return true;
+ }
+ if(fireState==FIRE_HOME_ENTER){
+  // Maju pelan masuk ke dalam kotak hitam besar titik awal/akhir (tanpa mundur)
+  driveRobot(HOME_ENTER_PWM,HOME_ENTER_PWM);
+  if((now-fireStateAt)>=HOME_ENTER_MS){
+    stopMotor();
+    homeTurnReacquireCount=0;
+    setFireState(FIRE_HOME_TURN);
+  }
+  return true;
+ }
+ if(fireState==FIRE_HOME_TURN){
+  // Putar kiri 180 derajat di tempat (roda kiri mundur, roda kanan maju — aman untuk KANAN_TANPA_MUNDUR)
+  unsigned long tMs=now-fireStateAt;
+  driveRobot(-HOME_TURN_PWM,HOME_TURN_PWM);
+  bool exitLineFound=false;
+  if(tMs>=HOME_TURN_MIN_MS){
+    // Hybrid: berhenti begitu sensor menghadap garis keluar (tengah hitam, tepi luar putih)
+    bool cleanLine=(irBlack[1]||irBlack[2]||irBlack[3]) && !(irBlack[0]&&irBlack[4]);
+    if(cleanLine){if(homeTurnReacquireCount<2)homeTurnReacquireCount++;}
+    else homeTurnReacquireCount=0;
+    if(homeTurnReacquireCount>=2)exitLineFound=true;
+  }
+  if(exitLineFound || tMs>=HOME_TURN_MAX_MS){
+    stopMotor();setFan(false);
+    homeBoxReached=true;
+    returningHome=false;
+    effectiveAutoSpeed=0;
+    aksiAuto="PARKIR 180 SELESAI - DIAM DI TITIK AWAL";
+    setFireState(FIRE_DONE);
   }
   return true;
  }
@@ -1029,7 +1073,7 @@ void resetAutoController(){
 // garis masih terlihat; recovery pivot MATI secara default.
 void autoFollow(){
   const unsigned long now=millis();
-  if(homeBoxReached){stopMotor();effectiveAutoSpeed=0;aksiAuto="SAMPAI TITIK AWAL (KOTAK HITAM) - SELESAI";return;}
+  if(homeBoxReached){stopMotor();effectiveAutoSpeed=0;aksiAuto="PARKIR 180 SELESAI - DIAM DI TITIK AWAL";return;}
   if(returningHome){
     int blackCnt=0;
     for(int i=0;i<5;i++)if(irBlack[i])blackCnt++;
@@ -1038,9 +1082,10 @@ void autoFollow(){
       if(homeBoxSince==0)homeBoxSince=now;
       if(now-homeBoxSince>=HOME_BOX_CONFIRM_MS){
         stopMotor();setFan(false);
-        homeBoxReached=true;
-        effectiveAutoSpeed=0;
-        aksiAuto="SAMPAI TITIK AWAL (KOTAK HITAM) - SELESAI";
+        resetAutoController();
+        homeTurnReacquireCount=0;
+        aksiAuto="MASUK KOTAK HITAM - SIAP PARKIR 180";
+        setFireState(FIRE_HOME_ENTER);
         return;
       }
     }else{
